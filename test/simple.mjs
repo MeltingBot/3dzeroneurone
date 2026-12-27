@@ -1,0 +1,14 @@
+import { chromium } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+const [, , url, zipPath, out] = process.argv, zip = readFileSync(zipPath).toString('base64');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+const c = await b.newContext({ viewport: { width: 412, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }), p = await c.newPage();
+p.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 300))); p.on('pageerror', (e) => console.log('PAGEERR', e.stack.slice(0, 500)));
+await p.goto(url); await p.screenshot({ path: `${out}/a.jpg`, type: 'jpeg' });
+await p.evaluate((z) => zn3d.open(Uint8Array.from(atob(z), (c) => c.charCodeAt(0)).buffer), zip); await p.waitForTimeout(800); await p.screenshot({ path: `${out}/b.jpg`, type: 'jpeg' });
+await p.evaluate(() => zn3d.select({ kind: 'node', i: 3 })); await p.waitForTimeout(400); await p.screenshot({ path: `${out}/c.jpg`, type: 'jpeg' }); await p.evaluate(() => zn3d.select(null));
+await p.setViewportSize({ width: 780, height: 390 }); if (await p.isVisible('#more')) await p.click('#more'); await p.click('#vr'); await p.waitForTimeout(300);
+await p.evaluate(() => { window.ori = setInterval(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 40, beta: 0, gamma: -90 + (screen.orientation.angle === 90 ? 0 : 0) })), 50); Object.defineProperty(screen.orientation, 'angle', { get: () => 90 }); });
+await p.click('#vrsimple'); await p.waitForTimeout(2500); console.log('actif', await p.evaluate(() => !!zn3d.vr)); await p.screenshot({ path: `${out}/d.jpg`, type: 'jpeg' });
+await p.evaluate(() => { clearInterval(ori); document.exitFullscreen?.().catch(() => {}); }); await p.waitForTimeout(500); console.log('après sortie', await p.evaluate(() => !!zn3d.vr));
+await b.close();

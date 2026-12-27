@@ -1,0 +1,4 @@
+import { chromium } from '/tmp/zn3d/node_modules/playwright-core/index.mjs';
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']}); const p=await b.newPage({viewport:{width:1024,height:1024}}); p.on('pageerror',e=>console.log(e.message)); p.on('console',m=>m.type()==='error'&&console.log(m.text()));
+if(process.argv[2]==='svg'){await p.setViewportSize({width:640,height:640});await p.goto('file:///tmp/icon/a.html');await p.screenshot({path:'/tmp/icon/a.png'});}
+else {await p.goto('http://localhost:8123/r.html'+(process.argv[3]??''));await p.waitForFunction(()=>document.title==='ok',null,{timeout:60000});const u=await p.evaluate(()=>document.getElementById('c').toDataURL('image/png'));(await import('node:fs')).writeFileSync(process.argv[2],Buffer.from(u.split(',')[1],'base64'));} await b.close();

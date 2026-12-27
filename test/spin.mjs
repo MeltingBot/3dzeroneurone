@@ -1,0 +1,12 @@
+import { chromium } from 'playwright-core'; import { readFileSync } from 'node:fs';
+const [, , url, zipPath] = process.argv, zip = readFileSync(zipPath).toString('base64');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 760 } }); p.on('pageerror', (e) => console.log('PAGEERR', e.message));
+await p.goto(url); await p.evaluate((z) => { zn3d.renderer.setAnimationLoop(null); return zn3d.open(Uint8Array.from(atob(z), (c) => c.charCodeAt(0)).buffer); }, zip);
+const run = (ms) => p.evaluate((ms) => { window.T ??= performance.now(); const a = zn3d.view.yaw; for (let i = 0; i < ms / 50; i++) zn3d.frame((T += 50)); return +(zn3d.view.yaw - a).toFixed(2); }, ms);
+await run(1500); console.log('arrêtée', await run(1000)); await p.click('#spin'); console.log('10 s (attendu 1,57)', await run(10000), await p.getAttribute('#spin', 'aria-pressed'));
+await p.screenshot({ path: '/tmp/spin.jpg', type: 'jpeg' });
+await p.evaluate(() => zn3d.view.hover({ kind: 'node', i: 3 })); console.log('objet visé', await run(1000)); await p.evaluate(() => zn3d.view.hover(null));
+await p.mouse.move(640, 700); await p.mouse.down(); await p.evaluate(() => zn3d.view.hover(null)); console.log('bouton tenu', await run(1000)); await p.mouse.up();
+await p.evaluate(() => zn3d.select({ kind: 'node', i: 3 })); const pos = () => p.evaluate(() => zn3d.view.root.localToWorld(zn3d.view.pointOf({ kind: 'node', i: 3 })).toArray().map((v) => +v.toFixed(3))); const a = await pos(); await run(3000); console.log('sélection fixe', JSON.stringify(a) === JSON.stringify(await pos()));
+await p.evaluate(() => zn3d.setTab('cube')); await run(1200); console.log('mode suivant', await run(1000)); await p.keyboard.press('r'); console.log('touche R', await run(1000)); await p.evaluate(() => { zn3d.view.rotate(20, 0); zn3d.view.home(); }); console.log('retour par le plus court', await run(50), 'reste', await p.evaluate(() => +zn3d.view.yaw.toFixed(2))); await b.close();

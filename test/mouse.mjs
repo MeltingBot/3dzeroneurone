@@ -1,0 +1,12 @@
+import { chromium } from 'playwright-core'; import { readFileSync } from 'node:fs';
+const [, , url, zipPath] = process.argv, zip = readFileSync(zipPath).toString('base64');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 760 } }); p.on('pageerror', (e) => console.log('PAGEERR', e.message));
+await p.goto(url); await p.evaluate((z) => zn3d.open(Uint8Array.from(atob(z), (c) => c.charCodeAt(0)).buffer), zip); await p.waitForTimeout(400);
+const st = () => p.evaluate(() => { const r = zn3d.view.root.position; return { x: +r.x.toFixed(2), y: +r.y.toFixed(2), yaw: +zn3d.view.yaw.toFixed(2) }; });
+const drag = async (button) => { await p.mouse.move(640, 680); await p.mouse.down({ button }); await p.mouse.move(740, 640, { steps: 5 }); await p.mouse.up({ button }); const s = await st(); await p.evaluate(() => zn3d.view.home(false)); return s; };
+console.log('repos', await st());
+for (const k of ['left', 'right', 'middle']) console.log(k, await drag(k));
+await p.keyboard.down('Shift'); console.log('maj', await drag('left')); await p.keyboard.up('Shift');
+await p.selectOption('#options label:last-child select', 'pan'); console.log('réglage déplacer', await drag('left')); await p.keyboard.press('2'); await p.waitForTimeout(1500); console.log('gardé en changeant de mode', await p.inputValue('#options label:last-child select'));
+await b.close();

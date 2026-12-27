@@ -1,0 +1,21 @@
+import { chromium } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+const [, , url, zipPath, out] = process.argv, zip = readFileSync(zipPath).toString('base64');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=/tmp/hand.mjpeg'] });
+const p = await b.newPage({ viewport: { width: 1000, height: 640 } });
+p.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 250)));
+p.on('pageerror', (e) => console.log('PAGEERR', e.message));
+p.on('request', (r) => { if (!/^(file|data|blob)|localhost/.test(r.url())) console.log('RESEAU demandé', r.url()); });
+p.on('requestfailed', (r) => console.log('échec', r.url().slice(0, 80), r.failure()?.errorText));
+p.on('response', (r) => { if (/googleapis|gstatic/.test(r.url())) console.log('SORTI', r.url()); });
+await p.goto(url);
+await p.evaluate((z) => zn3d.open(Uint8Array.from(atob(z), (c) => c.charCodeAt(0)).buffer), zip);
+const t = Date.now(); await p.click('#hands');
+await p.waitForFunction(() => zn3d.hands || !document.getElementById('toast').hidden && /indisponible|refus|Aucune/.test(document.getElementById('toast').textContent), null, { timeout: 90000 });
+console.log('prêt en', Date.now() - t, 'ms', await p.textContent('#toast'));
+await p.waitForTimeout(6000);
+console.log('images lues', await p.evaluate(() => zn3d.hands?.frames), 'curseurs', await p.evaluate(() => [...document.querySelectorAll('.cur')].map((c) => c.style.transform + c.className)));
+await p.waitForTimeout(65000); // le journal de MediaPipe part toutes les 60 s
+await p.screenshot({ path: out });
+await p.click('#hands'); console.log('caméra coupée', await p.evaluate(() => document.getElementById('cam').hidden));
+await b.close();

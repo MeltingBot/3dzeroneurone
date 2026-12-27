@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars*
+.env*
+# Modèle MediaPipe, téléchargé par scripts/model.mjs
+assets/*.task
+# Archives d'enquête : jamais dans le dépôt
+*.zip
+*.znzip

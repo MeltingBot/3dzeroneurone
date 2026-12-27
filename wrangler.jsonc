@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Aucun code côté serveur : le Worker sert les fichiers de dist/web
+  "name": "zn3d",
+  "compatibility_date": "2026-12-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist/web" },
+  "env": {
+    // Site officiel. La zone zeroneurone.com doit être sur le compte Cloudflare qui déploie
+    "production": {
+      "name": "zn3d",
+      "routes": [{ "pattern": "3d.zeroneurone.com", "custom_domain": true }]
+    }
+  }
+}

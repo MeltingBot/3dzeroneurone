@@ -1,0 +1,45 @@
+{
+  "name": "zn3d",
+  "private": true,
+  "version": "0.5.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build --mode web && vite build --mode single && node scripts/embed.mjs",
+    "test": "vitest run",
+    "prebuild": "node scripts/model.mjs",
+    "deploy": "wrangler deploy --env=''",
+    "deploy:prod": "wrangler deploy --env production"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^2.0.4",
+    "@mapbox/vector-tile": "^3.0.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "d3-force-3d": "^3.0.9",
+    "earcut": "^3.3.0",
+    "fflate": "^0.8.4",
+    "jsqr": "^1.4.0",
+    "pbf": "^5.2.1",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/geojson": "^7946.0.16",
+    "@types/three": "^0.188.0",
+    "@types/topojson-client": "^3.1.5",
+    "iwer": "^2.10.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "description": "Visionneuse 3D et VR des archives ZeroNeurone, en lecture seule"
+}
