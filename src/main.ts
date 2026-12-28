@@ -12,6 +12,7 @@ import type { Hands } from './hands';
 import { SimpleStereo, VrUi } from './vr';
 import { Link, Scanner, drawQr } from './link';
 import { CREDIT } from './buildings';
+import { RELIEF_CREDIT } from './terrain';
 import { ACTIVE, FULL, binOf, slice, stepsOf, timeAt, type Kind, type When } from './when';
 import { icon, type Icon } from './icons';
 import { PadEdges, glide, packPad, readPad, unpackPad, type Pad } from './pad';
@@ -205,6 +206,7 @@ function drawOptions() {
       view.tiles = v as any; view.refreshBasemap(); drawStatus();
     });
     button('group', 'Regrouper', toggleGroups, view.grouping);
+    if (!view.flat) button('mountain', 'Relief', toggleHills, view.hills);
     if (tab === 'map' && !view.flat) button('building-2', 'Bâtiments 3D', toggleBuilt, view.built);
     button('focus', 'Cadrer la sélection', () => { view.frameSelection(); drawStatus(); });
     if (meetings.length) button('users', 'Proximités', showMeetings, undefined, '', `${meetings.length}${meetings.length >= 2000 ? '+' : ''}`);
@@ -234,6 +236,8 @@ function toggleBuilt() {
   view.setBuilt(!view.built); drawOptions(); drawStatus(); vrUi?.refresh();
   if (view.built && !view.closeEnough) toast("Zoome jusqu'au quartier pour voir les bâtiments.");
 }
+function toggleHills() { view.setHills(!view.hills); drawOptions(); drawStatus(); vrUi?.refresh(); }
+view.frugal = fingers; view.basemap.terrain.onFail = () => toast("Le relief n'a pas pu être chargé.");
 view.buildings.onFail = () => toast("Les bâtiments n'ont pas pu être chargés.");
 view.basemap.onFail = () => toast(location.protocol === 'file:' && view.tiles === 'osm' ? "OpenStreetMap refuse les pages ouvertes par double-clic. Choisis le fond satellite, ou ouvre ZN3D depuis une adresse web." : "Le fond de carte en ligne n'a pas pu être chargé.");
 view.onSlow = () => toast('Calcul de la disposition.');
@@ -241,7 +245,7 @@ view.onRegion = () => drawStatus();
 function drawStatus() {
   if (!model || !view.layout) return;
   const s = view.scope, p = s ? [`${s.reduce((k, v) => k + +(v === MEMBER), 0)} éléments sur ${count(model.nodes.length)}`, `${s.reduce((k, v) => k + +(v === NEAR), 0)} voisins en retrait`] : [`${count(model.nodes.length)} éléments`, `${count(model.links.length)} liens`], miss = view.layout.missing;
-  if (tab === 'map' || tab === 'cube') { if (miss) p.push(`${count(miss)} sans lieu`); if (view.layout.outside) p.push(`${count(view.layout.outside)} hors du cadre`); p.push(view.tiles === 'none' ? `carreau de ${view.gridKm.toLocaleString('fr-FR', { maximumSignificantDigits: 2 })} km` : view.basemap.credit); if (tab === 'map' && view.built && !view.flat) p.push(view.closeEnough ? CREDIT : 'zoome pour voir les bâtiments'); }
+  if (tab === 'map' || tab === 'cube') { if (miss) p.push(`${count(miss)} sans lieu`); if (view.layout.outside) p.push(`${count(view.layout.outside)} hors du cadre`); p.push(view.tiles === 'none' ? `carreau de ${view.gridKm.toLocaleString('fr-FR', { maximumSignificantDigits: 2 })} km` : view.basemap.credit); if (tab === 'map' && view.built && !view.flat) p.push(view.closeEnough ? CREDIT : 'zoome pour voir les bâtiments'); if (view.hilly) { const k = view.exaggerated; p.push(k < 1.2 ? 'relief à l’échelle' : `relief exagéré ${k.toLocaleString('fr-FR', { maximumFractionDigits: k < 5 ? 1 : 0 })} fois`, RELIEF_CREDIT); } }
   if (tab === 'time' && miss) p.push(`${count(miss)} sans date`);
   if ((tab === 'time' || tab === 'cube') && view.scale === 'order') p.push('écarts de temps non proportionnels');
   if (model.lake) { const k = model.lake, f = count; p.push(k.shown < k.total ? `Datalake : les ${f(k.shown)} éléments les plus liés sur ${f(k.total)}` : `Datalake : ${f(k.total)} éléments, ${f(k.allLinks)} liens`); }
@@ -249,7 +253,7 @@ function drawStatus() {
   if (when.on && view.when && canTime()) { const w = view.when, n = w.glow.node.reduce((s, v) => s + v, 0), l = w.glow.link.reduce((s, v) => s + +(v === FULL), 0); if (!w.keep) p.push(`${w.node.reduce((s, v) => s + +(v === ACTIVE), 0)} à cette date`); p.push(n || l ? `en cours : ${n} élément${n > 1 ? 's' : ''}, ${l} lien${l > 1 ? 's' : ''}` : 'rien en cours'); }
   $('info').textContent = p.join(' · ');
   // Sur téléphone, seule la mention de la source, obligatoire, reste sur la carte
-  const credit = [view.onMap && view.tiles !== 'none' && view.basemap.credit, tab === 'map' && view.built && !view.flat && view.closeEnough && CREDIT].filter(Boolean).join(' · ');
+  const credit = [view.onMap && view.tiles !== 'none' && view.basemap.credit, tab === 'map' && view.built && !view.flat && view.closeEnough && CREDIT, view.hilly && RELIEF_CREDIT].filter(Boolean).join(' · ');
   $('status').textContent = phone ? credit : p.join(' · '); $('status').hidden = phone && (!credit || tab === 'list');
 }
 function fillFilter() {
@@ -560,7 +564,7 @@ function faceHead() {
 function enterVr() {
   setFlat(false); stopHands(); $('vrask').hidden = true; document.body.classList.add('vr'); view.vr = true; view.setFramed(true); view.background(); recentre = 5; camera.clearViewOffset();
   vrUi = new VrUi({
-    view, theme: () => view.theme, modes: MODES, current: () => tab, setMode: (m) => setTab(m), select, built: () => (tab === 'map' ? { on: view.built, toggle: toggleBuilt } : null), recentre: () => { recentre = 1; }, heading: () => heading, groups: () => (view.onMap && tab !== 'list' ? { on: view.grouping, toggle: toggleGroups } : null),
+    view, theme: () => view.theme, modes: MODES, current: () => tab, setMode: (m) => setTab(m), select, built: () => (tab === 'map' ? { on: view.built, toggle: toggleBuilt } : null), hills: () => (view.onMap && tab !== 'list' ? { on: view.hills, toggle: toggleHills } : null), recentre: () => { recentre = 1; }, heading: () => heading, groups: () => (view.onMap && tab !== 'list' ? { on: view.grouping, toggle: toggleGroups } : null),
     tabs: () => { const n = model?.tabs.length ?? 0, cut = (s: string) => (s.length > 18 ? `${s.slice(0, 17)}…` : s); return n ? { text: openTabs.length ? cut(openTabs.map(tabName).join(', ')) : 'Onglet : tous', on: openTabs.length > 0, next: () => { const i = openTabs.length ? openTabs[0] + 1 : 0; setTabs(i < n ? [i] : []); } } : null; },
     time: () => (canTime() ? { on: when.on, text: when.on ? timeText() : '', playing: !!playing, toggle: toggleTime, step: stepTime, play: playTime } : null), exit: () => exitVr(),
     shape: () => (tab === 'graph' ? { text: `Forme : ${SHAPES.find(([d]) => d === view.shape)![1].replace(/ \(.*|canevas, relief /, '')}`, next: () => { const i = SHAPES.findIndex(([d]) => d === view.shape); setShape(SHAPES[(i + 1) % 5][0]); } } : null),
@@ -610,7 +614,7 @@ let seen: Float32Array | null = null, told = 0; const shared = new Set<string>()
 /** Le téléphone relié est dans le Cardboard */
 const farVr = () => !!seen && seen[14] > 0;
 const following = () => !!link?.open && synced && isPc && follow && tab !== 'list';
-const stateNow = () => JSON.stringify({ lake: lakeOn, tab, flat: inVr() || (isPc && farVr()) ? null : view.flat, openTabs, quiet: view.quiet, depth: view.depth, flatDepth: view.flatDepth, scale: view.scale, props: view.props, tiles: view.tiles, spin: view.spin, haze: view.haze, veil, built: view.built, grouping: view.grouping, apart: [...view.apart], when, region: view.region, sel: view.selected, q: $<HTMLInputElement>('search').value, f: $<HTMLSelectElement>('filter').value });
+const stateNow = () => JSON.stringify({ lake: lakeOn, tab, flat: inVr() || (isPc && farVr()) ? null : view.flat, openTabs, quiet: view.quiet, depth: view.depth, flatDepth: view.flatDepth, scale: view.scale, props: view.props, tiles: view.tiles, spin: view.spin, haze: view.haze, veil, built: view.built, hills: view.hills, grouping: view.grouping, apart: [...view.apart], when, region: view.region, sel: view.selected, q: $<HTMLInputElement>('search').value, f: $<HTMLSelectElement>('filter').value });
 async function sendArchive() {
   if (!link?.open || !source) return;
   // Un téléphone ne porte pas autant d'éléments qu'un PC, et les deux doivent montrer les mêmes
@@ -624,7 +628,7 @@ function applyState(text: string) {
   if (s.lake !== lakeOn) { wanted = text; if (!laking) { laking = true; setLake(s.lake ? 'phone' : '').finally(() => { laking = false; lastState = ''; if (JSON.parse(wanted).lake === lakeOn) applyState(wanted); }); } return; }
   if (s.q !== now.q || s.f !== now.f) { $<HTMLInputElement>('search').value = s.q; $<HTMLSelectElement>('filter').value = s.f; applyFilter(); }
   if (JSON.stringify(s.when) !== JSON.stringify(now.when) && s.when.b < steps.length) { stopPlay(); when = s.when; view.props = s.props; applyTime(); }
-  const layout = (['depth', 'flatDepth', 'scale', 'props', 'grouping', 'apart'] as const).some((k) => String(s[k]) !== String(now[k])); view.grouping = s.grouping; if (s.built !== view.built) view.setBuilt(s.built); view.apart = new Set(s.apart);
+  const layout = (['depth', 'flatDepth', 'scale', 'props', 'grouping', 'apart'] as const).some((k) => String(s[k]) !== String(now[k])); view.grouping = s.grouping; if (s.built !== view.built) view.setBuilt(s.built); if (s.hills !== view.hills) view.setHills(s.hills); view.apart = new Set(s.apart);
   if (JSON.stringify(s.veil) !== JSON.stringify(now.veil)) { veil = s.veil; applyVeil(); }
   if (s.quiet !== view.quiet) view.setQuiet(s.quiet);
   if (String(s.openTabs) !== String(openTabs)) setTabs(s.openTabs, false);

@@ -5,6 +5,7 @@ import { PbfReader } from 'pbf';
 import { VectorTile, classifyRings } from '@mapbox/vector-tile';
 import { OPEN, TABLE, WIDE, type Region } from './layout';
 import { DARK, type Theme } from './labels';
+import { LIFT, type Terrain } from './terrain';
 
 const HOST = 'https://tiles.openfreemap.org/planet', Z = 14, N = 2 ** Z;
 export const CREDIT = '© OpenFreeMap © OpenMapTiles © OpenStreetMap';
@@ -29,8 +30,9 @@ export function readBlocks(buf: ArrayBuffer): Block[] {
 }
 /** Toits et murs réunis en un seul maillage par tuile. `roof` vaut 1 sur les toits */
 export function buildGeometry(blocks: Block[]): THREE.BufferGeometry {
-  const p: number[] = [], n: number[] = [], roof: number[] = [], shade: number[] = [], idx: number[] = [];
+  const p: number[] = [], n: number[] = [], roof: number[] = [], shade: number[] = [], foot: number[] = [], idx: number[] = [];
   for (const b of blocks) {
+    const from = p.length;
     const flat = b.rings.flat(), holes: number[] = []; let c = 0; for (const r of b.rings) { if (c) holes.push(c); c += r.length / 2; }
     const at = p.length / 3; for (let i = 0; i < flat.length; i += 2) { p.push(flat[i], b.top, flat[i + 1]); n.push(0, 1, 0); roof.push(1); shade.push(1); }
     // L'axe des y de la tuile descend vers le sud, comme z ici : on inverse le sens pour que le toit regarde le ciel
@@ -45,8 +47,10 @@ export function buildGeometry(blocks: Block[]): THREE.BufferGeometry {
       p.push(x0, b.base, y0, x1, b.base, y1, x1, b.top, y1, x0, b.top, y0); for (let q = 0; q < 4; q++) { n.push(nx, 0, nz); roof.push(0); } shade.push(0.62, 0.62, 0.95, 0.95); idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
       }
     });
+    // Sur une pente, tout l'immeuble se pose à la hauteur de son milieu
+    for (let i = from; i < p.length; i += 3) foot.push((b.box[0] + b.box[2]) / 2, (b.box[1] + b.box[3]) / 2);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('roof', new THREE.Float32BufferAttribute(roof, 1)); g.setAttribute('shade', new THREE.Float32BufferAttribute(shade, 1)); g.setIndex(idx); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('roof', new THREE.Float32BufferAttribute(roof, 1)); g.setAttribute('shade', new THREE.Float32BufferAttribute(shade, 1)); g.setAttribute('foot', new THREE.Float32BufferAttribute(foot, 2)); g.setIndex(idx); return g;
 }
 /** Hauteur des bâtiments à moins de `r` d'un point, en coordonnées de tuile */
 export class Heights {
@@ -75,6 +79,9 @@ function touches(rings: number[][], x: number, y: number, r: number): boolean {
   return inside;
 }
 
+/** Pose un immeuble sur le relief. Ses murs descendent un peu plus bas, pour ne pas flotter du côté de la pente */
+const SIT = `attribute vec2 foot;\n${LIFT}
+float sit(vec3 p) { if (hScale.x <= 0.) return p.y; mat4 m = toTable * modelMatrix; return (p.y <= 0. ? -12. : p.y) + ground((m * vec4(foot.x, 0., foot.y, 1.)).xz) / max(1e-9, length(m[1].xyz)); }`;
 interface Tile { x: number; y: number; mesh: THREE.Mesh | null; heights: Heights | null; rise: number; used: number }
 export class Buildings {
   group = new THREE.Group();
@@ -87,11 +94,13 @@ export class Buildings {
   private wall = { value: new THREE.Color() }; private top = { value: new THREE.Color() };
   readonly planes = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
   private material = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  constructor() {
-    this.group.visible = false;
+  /** Dans l'ombre portée aussi, l'immeuble suit le terrain */
+  private shadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  constructor(terrain: Terrain) {
+    this.group.visible = false; this.shadow.onBeforeCompile = (s) => { Object.assign(s.uniforms, terrain.u, { toTable: this.toTable }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SIT}`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y = sit(transformed);'); };
     this.material.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { photo: this.photo, usePhoto: this.usePhoto, span: this.span, toTable: this.toTable, wallColor: this.wall, roofColor: this.top });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float roof; attribute float shade; varying float vRoof; varying float vShade; varying vec2 vPlan; uniform mat4 toTable;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoof = roof; vShade = shade; vPlan = (toTable * modelMatrix * vec4(position, 1.0)).xz;');
+      Object.assign(s.uniforms, terrain.u, { photo: this.photo, usePhoto: this.usePhoto, span: this.span, toTable: this.toTable, wallColor: this.wall, roofColor: this.top });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float roof; attribute float shade; varying float vRoof; varying float vShade; varying vec2 vPlan;\n' + SIT).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y = sit(transformed);\nvRoof = roof; vShade = shade; vPlan = (toTable * modelMatrix * vec4(position, 1.0)).xz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRoof; varying float vShade; varying vec2 vPlan; uniform sampler2D photo; uniform float usePhoto; uniform vec2 span; uniform vec3 wallColor; uniform vec3 roofColor;')
         .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 seen = texture2D(photo, vec2(0.5 + vPlan.x / span.x, 0.5 - vPlan.y / span.y));\ndiffuseColor.rgb = mix(wallColor * vShade, mix(roofColor, seen.rgb * 1.15, usePhoto * seen.a), step(0.5, vRoof));');
     };
@@ -124,7 +133,7 @@ export class Buildings {
       try {
         const buf = await data; if (this.tiles.get(key) !== t) return; await new Promise((ok) => setTimeout(ok, 16));
         const blocks = buf.byteLength ? readBlocks(buf) : []; await new Promise((ok) => setTimeout(ok, 16));
-        t.heights = new Heights(blocks); t.mesh = new THREE.Mesh(buildGeometry(blocks), this.material); t.mesh.castShadow = t.mesh.receiveShadow = true; t.mesh.frustumCulled = false; t.mesh.visible = false; this.group.add(t.mesh);
+        t.heights = new Heights(blocks); t.mesh = new THREE.Mesh(buildGeometry(blocks), this.material); t.mesh.customDepthMaterial = this.shadow; t.mesh.castShadow = t.mesh.receiveShadow = true; t.mesh.frustumCulled = false; t.mesh.visible = false; this.group.add(t.mesh);
         this.failed = false; this.drop(); this.onLoad();
       } catch { this.tiles.delete(key); this.template = null; if (!this.failed) { this.failed = true; this.onFail(); } }
     });

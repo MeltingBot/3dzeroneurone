@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Basemap, clipZone, type Tiles } from './basemap';
 import { Buildings, NEAR, NEAR_VR } from './buildings';
+import { exaggeration } from './terrain';
 import { ACTIVE, FULL, OUT, UNDATED, type Slice } from './when';
 import { Glow } from './glow';
 import { Dots, FRONT } from './dots';
@@ -63,6 +64,16 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 const imageType = (name: string) => (/png$/i.test(name) ? 'image/png' : /webp$/i.test(name) ? 'image/webp' : /gif$/i.test(name) ? 'image/gif' : 'image/jpeg');
 /** Photo encadrée à la couleur de l'élément. Floue : réduite à une dizaine de points gris avant d'être agrandie, le détail est perdu et pas seulement voilé */
+/** Coupe une surface plate en petits triangles pour qu'elle épouse le terrain */
+function drape(g: THREE.BufferGeometry, soil: (x: number, z: number) => number, edge = 0.09): THREE.BufferGeometry {
+  const q = g.toNonIndexed().attributes.position, out: number[] = []; type P = [number, number]; const at = (i: number): P => [q.getX(i), q.getZ(i)], mid = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const cut = (a: P, b: P, c: P) => {
+    const ab = len(a, b), bc = len(b, c), ca = len(c, a), m = Math.max(ab, bc, ca); if (m < edge) { for (const p of [a, b, c]) out.push(p[0], soil(p[0], p[1]), p[1]); return; }
+    // Toujours par le plus long côté : deux triangles voisins le coupent au même endroit
+    if (m === ab) { const o = mid(a, b); cut(a, o, c); cut(o, b, c); } else if (m === bc) { const o = mid(b, c); cut(a, b, o); cut(a, o, c); } else { const o = mid(c, a); cut(a, b, o); cut(o, b, c); }
+  };
+  for (let i = 0; i < q.count; i += 3) cut(at(i), at(i + 1), at(i + 2)); g.dispose(); return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+}
 function portrait(b: ImageBitmap, color: string, blur: boolean, side: number): THREE.CanvasTexture {
   let src: CanvasImageSource = b;
   if (blur) {
@@ -98,7 +109,7 @@ export class View {
   haze: 'none' | 'light' | 'medium' | 'strong' = 'medium';
   /** Rotation automatique, un tour en 40 s. En pause sur un objet visé, pour pouvoir le choisir */
   spin = false; hold = false;
-  basemap = new Basemap(); buildings = new Buildings();
+  basemap = new Basemap(); buildings = new Buildings(this.basemap.terrain);
   /** Mode discret : sans noms, et images floues en noir et blanc ou absentes */
   names = true;
   /** Libellés à la demande : l'objet visé, la sélection et ses voisins */
@@ -133,6 +144,11 @@ export class View {
   get closeEnough() { return this.region.half <= (this.framed ? NEAR_VR : NEAR); }
   private get city() { return this.built && !this.flat && this.mode === 'map' && this.closeEnough; }
   setBuilt(b: boolean) { this.built = b; if (this.mode === 'map' && this.layout) this.setMode('map', true, false); }
+  /** Relief du terrain demandé. À plat, une vue de dessus ne le montrerait pas */
+  hills = false; frugal = false;
+  get hilly() { return this.hills && !this.flat && this.onMap; }
+  setHills(b: boolean) { this.hills = b; if (this.onMap && this.layout) this.setMode(this.mode, true, false); }
+  get exaggerated() { return exaggeration(this.region); }
   private renderer: THREE.WebGLRenderer | null = null;
   private raise() { const v = this.city, sat = v && this.tiles === 'satellite' && this.renderer; this.buildings.update(v ? this.region : null, this.theme, this.open, sat ? this.basemap.photo(this.renderer!, this.open) : null); }
   onSettled: () => void = () => {};
@@ -153,7 +169,7 @@ export class View {
   private ranked: Int32Array = new Int32Array(0); private picked: number[] = [];
   private arrows: THREE.InstancedMesh | null = null; private arrowLinks: { l: number; toB: boolean }[] = [];
   /** Liens pleins : de vrais tubes, éclairés comme les objets */
-  private tubes: THREE.InstancedMesh | null = null; private tubeIds: number[] = [];
+  private tubes: THREE.InstancedMesh | null = null; private ghost: THREE.InstancedMesh | null = null; private tubeIds: number[] = [];
   private images = new Map<number, THREE.Sprite>();
   private batches: { obj: LineSegments2; ids: number[]; dashed: boolean }[] = [];
   private decor = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.8 }));
@@ -186,6 +202,7 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.radius = 5; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.012;
     this.ground.rotation.x = -Math.PI / 2; this.ground.receiveShadow = true;
     this.root.add(this.content, this.decor, this.steps, this.wall, this.basemap.group); this.basemap.group.add(this.buildings.group);
+    this.basemap.terrain.onLoad = () => { if (this.hilly) { this.baseKey = ''; this.setMode(this.mode, !this.goal && !this.hold, false); this.onRegion(); } };
     this.buildings.onLoad = () => { if (this.city) { this.setMode('map', !this.goal, false); this.onRegion(); } };
     const flat = (r0: number, r1: number) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, side: THREE.DoubleSide, fog: false })); m.renderOrder = 9; m.visible = false; this.root.add(m); return m; };
     this.halo = flat(1.45, 1.7); this.ring = flat(1.45, 1.55);
@@ -230,7 +247,7 @@ export class View {
     this.content.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) { (x as THREE.SpriteMaterial)?.map?.dispose(); x?.dispose(); } });
     for (const w of this.calcs) w.terminate(); this.calcs.clear(); this.archive = archive; this.dots = this.occDots = this.wires = this.bold = null; this.picked = [];
     this.ranked = Int32Array.from(model.nodes.keys()).sort((a, b) => model.nodes[b].degree - model.nodes[a].degree || a - b);
-    this.content.clear(); this.meshes = []; this.batches = []; this.tubes = null; this.tubeIds = []; this.images.clear(); this.trails = null; this.shine = new Float32Array(model.nodes.length); this.glow = new Glow(model.nodes.length + model.occs.length); this.content.add(this.glow.mesh);
+    this.content.clear(); this.meshes = []; this.batches = []; this.tubes = this.ghost = null; this.tubeIds = []; this.images.clear(); this.trails = null; this.shine = new Float32Array(model.nodes.length); this.glow = new Glow(model.nodes.length + model.occs.length); this.content.add(this.glow.mesh);
     for (const o of this.pool) { o.hit = null; o.on = false; o.a = 0; o.s.sprite.visible = false; } this.sides.clear();
     this.model = model; this.selected = this.hovered = null; this.picked = []; this.matches = null; this.neighbours.clear();
     this.region = regionOf(allGeo(model)); this.goal = null; this.apart.clear();
@@ -263,7 +280,9 @@ export class View {
       if (!ids.length) continue;
       if (!dashed && model.links.length <= TUBES) {
         this.tubes = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, fine ? 10 : 6, 1, true), satin(false), ids.length); this.tubeIds = ids;
-        this.tubes.frustumCulled = false; this.tubes.castShadow = fine; this.content.add(this.tubes); continue;
+        this.tubes.frustumCulled = false; this.tubes.castShadow = fine; this.content.add(this.tubes);
+        // Derrière une montagne, un lien reste visible en transparence
+        this.ghost = new THREE.InstancedMesh(this.tubes.geometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, toneMapped: false, depthFunc: THREE.GreaterDepth, depthWrite: false }), ids.length); this.tubes.setColorAt(0, new THREE.Color()); this.ghost.instanceMatrix = this.tubes.instanceMatrix; this.ghost.instanceColor = this.tubes.instanceColor; this.ghost.frustumCulled = this.ghost.visible = false; this.content.add(this.ghost); continue;
       }
       const g = new LineSegmentsGeometry(); g.setPositions(new Float32Array(ids.length * 6)); g.setColors(new Float32Array(ids.length * 6));
       const obj = new LineSegments2(g, new LineMaterial({ linewidth: 1.8, vertexColors: true, fog: true, dashed, dashSize: 0.03, gapSize: 0.02 }));
@@ -303,8 +322,8 @@ export class View {
     const key = mode === 'graph' ? this.key : null, shape = key ? this.arranged.get(key) : undefined;
     // Pendant le calcul, le graphe garde sa forme ; à l'ouverture, le canevas s'affiche puis se déplie
     if (key && !shape) { this.prepare(key); if (this.layout && this.mode === 'graph') return; }
-    this.mode = mode;
-    const next = computeLayout(this.model, mode, { depth: this.relief, flat: this.flat, scale: this.scale, props: this.props, region: this.region, space: shape, scope: this.scope, from: this.when?.keep ? undefined : this.when?.from, until: this.when?.keep && mode === 'cube' ? undefined : this.when?.until, open: this.open, group: this.grouping, apart: this.apart, seen: (i) => this.share(i) > 0, roof: this.city ? (x, y) => this.buildings.roof(x, y) : undefined }); this.animMs = pose ? 1000 : 450;
+    this.mode = mode; this.basemap.terrain.update(this.hilly ? this.region : null, this.open, mode === 'cube', this.vr || this.frugal); const hill = this.hilly && this.basemap.terrain.on, soil = this.basemap.terrain;
+    const next = computeLayout(this.model, mode, { depth: this.relief, flat: this.flat, scale: this.scale, props: this.props, region: this.region, space: shape, scope: this.scope, from: this.when?.keep ? undefined : this.when?.from, until: this.when?.keep && mode === 'cube' ? undefined : this.when?.until, open: this.open, group: this.grouping, apart: this.apart, seen: (i) => this.share(i) > 0, roof: this.city ? (x, y) => this.buildings.roof(x, y) : undefined, ground: hill ? (x, z) => soil.ground(x, z) : undefined }); this.animMs = pose ? 1000 : 450;
     const copy = (l: typeof this.cur) => ({ node: l.node.slice(), nodeR: l.nodeR.slice(), occ: l.occ.slice(), occR: l.occR.slice(), link: l.link.slice() });
     const move = animate && this.layout && !reduced.matches;
     // En zoomant, un groupe qui se défait laisse partir ses membres en douceur au lieu de les faire sauter
@@ -315,9 +334,10 @@ export class View {
     this.basemap.group.visible = mode === 'map' || mode === 'cube';
     this.basemap.group.position.y = mode === 'cube' ? -0.85 : 0;
     if (this.basemap.group.visible) {
-      const key = JSON.stringify([this.region, this.tiles, this.theme.bg, this.open]); if (key !== this.baseKey) { this.refreshBasemap(); this.baseKey = key; }
+      const key = JSON.stringify([this.region, this.tiles, this.theme.bg, this.open, hill]); if (key !== this.baseKey) { this.refreshBasemap(); this.baseKey = key; }
       this.drawZones();
     }
+    if (this.ghost) { this.ghost.visible = hill; (this.ghost.material as THREE.MeshBasicMaterial).color.set(this.theme === DARK ? '#ffffff' : '#8a8a8a'); } for (const b of this.batches) (b.obj.material as LineMaterial).depthTest = !hill; if (this.wires) this.wires.material.depthTest = !hill;
     this.raise(); this.drawGroups();
     this.decor.geometry.dispose(); this.decor.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(next.lines, 3));
     this.steps.geometry.dispose(); const q = next.plates, tri: number[] = []; for (let i = 0; i < q.length; i += 4) { const [w, y, b, f] = q.slice(i, i + 4); tri.push(-w, y, b, -w, y, f, w, y, f, -w, y, b, w, y, f, w, y, b); }
@@ -335,7 +355,7 @@ export class View {
     this.trailNodes = ids;
     if (p.length) {
       const g = new LineSegmentsGeometry(); g.setPositions(p); g.setColors(new Float32Array(p.length));
-      this.trails = new LineSegments2(g, new LineMaterial({ linewidth: 3, vertexColors: true, depthTest: !this.city })); this.trails.frustumCulled = false; this.content.add(this.trails);
+      this.trails = new LineSegments2(g, new LineMaterial({ linewidth: 3, vertexColors: true, depthTest: !this.city && !this.basemap.terrain.on })); this.trails.frustumCulled = false; this.content.add(this.trails);
     }
     this.paint(); this.onSettled();
   }
@@ -348,11 +368,11 @@ export class View {
     for (const n of this.model!.nodes) {
       if (!n.zone) continue;
       const p = clipZone(n.zone.map(([lng, lat]) => [(mercX(lng) - r.cx) / r.half, (mercY(lat) - r.cy) / r.half]), lx, ly); if (p.length < 3) continue;
-      const g = new THREE.ShapeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x * c, -y * c)))).rotateX(-Math.PI / 2), color = onTheme(n.color, this.theme);
-      const fill = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-      const rim = new LineSegmentsGeometry(); rim.setPositions(p.flatMap(([x, y], i) => { const q = p[(i + 1) % p.length], on = (a: number, b: number, l: number) => a === b && Math.abs(Math.abs(a) - l) < 1e-6; if (this.open && (on(x, q[0], lx) || on(y, q[1], ly))) return []; return [x * c, 0, y * c, q[0] * c, 0, q[1] * c]; }));
+      const color = onTheme(n.color, this.theme), soil = this.basemap.terrain, hill = soil.on; let g: THREE.BufferGeometry = new THREE.ShapeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x * c, -y * c)))).rotateX(-Math.PI / 2); if (hill) g = drape(g, (x, z) => soil.ground(x, z));
+      const fill = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, polygonOffset: hill, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
+      const rim = new LineSegmentsGeometry(); rim.setPositions(p.flatMap(([x, y], i) => { const q = p[(i + 1) % p.length], on = (a: number, b: number, l: number) => a === b && Math.abs(Math.abs(a) - l) < 1e-6; if (this.open && (on(x, q[0], lx) || on(y, q[1], ly))) return []; const u = hill ? Math.ceil((Math.hypot(q[0] - x, q[1] - y) * c) / 0.05) : 1; return Array.from({ length: u }, (_, k) => [k / u, (k + 1) / u].flatMap((t) => { const X = (x + (q[0] - x) * t) * c, Z = (y + (q[1] - y) * t) * c; return [X, hill ? soil.ground(X, Z) : 0, Z]; })).flat(); }));
       const edge = new LineSegments2(rim, new LineMaterial({ color: new THREE.Color(color).multiplyScalar(this.theme === DARK ? 1 : 0.72), linewidth: 2.5, transparent: true })); fill.renderOrder = 1; edge.renderOrder = 2;
-      fill.position.y = 0.004; edge.position.y = 0.005; this.basemap.group.add(fill, edge); this.zones.push({ fill, edge, node: n.i });
+      fill.position.y = hill ? 0.012 : 0.004; edge.position.y = hill ? 0.016 : 0.005; this.basemap.group.add(fill, edge); this.zones.push({ fill, edge, node: n.i });
     }
   }
 
@@ -458,7 +478,7 @@ export class View {
     this.glow?.look(this.tint.set(this.amber), this.fog); this.tint.set(this.theme === DARK ? '#000000' : this.theme.ink); this.dots?.look(this.fog, this.tint); this.occDots?.look(this.fog, this.tint);
     if (moved) this.place();
   }
-  refreshBasemap() { if (this.basemap.group.visible) { this.gridKm = this.basemap.update(this.region, this.theme, this.tiles, this.open); this.raise(); } }
+  refreshBasemap() { if (this.basemap.group.visible) { this.gridKm = this.basemap.update(this.region, this.theme, this.tiles, this.open, this.vr || this.frugal); this.raise(); } }
 
   // ─── Carte : on change l'étendue, les objets gardent leur taille ───
   get onMap() { return this.mode === 'map' || this.mode === 'cube'; }
@@ -678,7 +698,7 @@ export class View {
     if (!this.layout) return;
     if (!this.onMap) this.goal = this.drift = null; else if (dt > 0) { this.approach(dt); this.coast(dt); }
     if (this.regionDirty && dt > 0) { this.regionDirty = false; if (this.onMap) { const t = performance.now(); this.sliding = true; this.setMode(this.mode, false, false); this.sliding = false; this.cost = performance.now() - t; } this.onRegion(); }
-    this.mist(dt); if (this.onMap) this.basemap.edge(this.root, this.open); this.face(); if (this.city) { if (this.tiles === 'satellite' && this.renderer) this.buildings.setPhoto(this.basemap.photo(this.renderer, this.open)); this.buildings.step(dt, this.root); }
+    this.mist(dt); if (this.onMap) { this.basemap.edge(this.root, this.open); this.basemap.drape(this.renderer, this.open, dt); } this.face(); if (this.city) { if (this.tiles === 'satellite' && this.renderer) this.buildings.setPhoto(this.basemap.photo(this.renderer, this.open)); this.buildings.step(dt, this.root); }
     // Le téléphone se passe d'ombres : deux yeux à dessiner suffisent
     this.sun.castShadow = !this.vr && !this.flat && !this.dots; const c = this.root.position, z = this.open ? 3.8 : Math.min(2.6, 1.7 * this.root.scale.x), cam = this.sun.shadow.camera;
     this.sun.target.position.copy(c); this.sun.position.set(c.x - 1.6, c.y + 5, c.z + 2.6); if (cam.right !== z) { cam.left = cam.bottom = -z; cam.right = cam.top = z; cam.near = 0.5; cam.far = 12; cam.updateProjectionMatrix(); }

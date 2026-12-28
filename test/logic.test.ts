@@ -6,6 +6,7 @@ import { clipUnit } from '../src/basemap';
 import { formatDate, parseDate, buildModel, findMeetings } from '../src/model';
 import { computeLayout, regionOf, allGeo } from '../src/layout';
 import { arrange, circle, communities, graphOf, ranks } from '../src/arrange';
+import { exaggeration, readHeights } from '../src/terrain';
 import * as THREE from 'three';
 
 /** Main ouverte ou pincée, centrée en (cx, cy) */
@@ -225,4 +226,12 @@ describe('dispositions', () => {
   it('cercle : moins de croisements que dans l\'ordre du dossier', () => { const m = make(24, Array.from({ length: 24 }, (_, i) => [i, (i * 7 + 7) % 24] as [number, number])), g = graphOf(m), { p } = circle(g, true); let len = 0; for (const l of m.links) len += Math.hypot(p[l.a * 3] - p[l.b * 3], p[l.a * 3 + 1] - p[l.b * 3 + 1]); expect(len / m.links.length).toBeLessThan(0.6); });
   it('hiérarchie à plat : la page ne se fige pas', async () => { for (const n of [200, 500, 1500]) { const t = performance.now(); expect((await arrange(rnd(n, n * 1.4), 'tree', true))!.p.every(Number.isFinite)).toBe(true); const ms = Math.round(performance.now() - t); console.log('tree 2D', n, ms, 'ms'); expect(ms).toBeLessThan(2500); } }, 60000);
   it('10 000 éléments en quelques secondes', async () => { const m = rnd(10000, 15000); for (const kind of ['clusters', 'tree', 'circle'] as const) for (const flat of [true, false]) { const t = performance.now(); expect((await arrange(m, kind, flat))!.p.every(Number.isFinite)).toBe(true); console.log(kind, flat ? '2D' : '3D', Math.round(performance.now() - t), 'ms'); } }, 120000);
+});
+it('relief : altitudes lues, mer à zéro, échelle réelle de près', () => {
+  expect([...readHeights(Uint8Array.from([128, 0, 0, 255, 146, 200, 128, 255, 127, 0, 0, 255]))]).toEqual([0, 4808.5, 0]);
+  const at = (half: number) => exaggeration({ cx: 0.52, cy: 0.35, half }); expect(at(3e-5)).toBe(1); expect(at(0.014)).toBeGreaterThan(5); expect(at(0.5)).toBeLessThanOrEqual(60);
+});
+it('relief : éléments posés au sol, et rien ne passe dessous avec le temps', () => {
+  const m = dossier([at('a', 47, '2026-01-01T10:00:00Z'), at('b', 47.2, '2026-01-02T10:00:00Z')]), opt = { depth: 'space', scale: 'real', props: true, region: regionOf(allGeo(m)), open: true } as const, y = (mode: 'map' | 'cube', ground?: () => number) => computeLayout(m, mode, { ...opt, ground }).node[1];
+  expect(y('map', () => 0.3) - y('map')).toBeCloseTo(0.3); expect(y('cube', () => -0.2)).toBeCloseTo(y('cube')); expect(y('cube', () => 0.4)).toBeCloseTo(-0.85 + 0.05 + 0.4);
 });

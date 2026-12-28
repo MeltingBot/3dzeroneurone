@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mesh as topoMesh } from 'topojson-client';
 import world from 'world-atlas/countries-50m.json';
 import { TABLE, WIDE, OPEN, mercX, mercY, type Region } from './layout';
-import type { Theme } from './labels';
+import { DARK, type Theme } from './labels';
+import { Ground, LIFT, Terrain } from './terrain';
 
 export type Tiles = 'none' | 'osm' | 'satellite';
 const SOURCES = {
@@ -46,8 +47,9 @@ export function clipZone(p: [number, number][], x: number, y: number): [number, 
 
 /** Le sol n'a pas de bord : il se fond dans le décor à mesure qu'on s'éloigne du centre */
 const rim = { rimMid: { value: new THREE.Vector3() }, rimR: { value: new THREE.Vector2(1e6, 2e6) } };
-function fade<M extends THREE.Material>(m: M): M {
+function fade<M extends THREE.Material>(m: M, extra?: (s: any) => void): M {
   m.onBeforeCompile = (s) => {
+    extra?.(s);
     Object.assign(s.uniforms, rim);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRim;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvRim = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRim; uniform vec3 rimMid; uniform vec2 rimR;').replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(rimR.x, rimR.y, distance(vRim, rimMid)));\n#endif');
@@ -55,37 +57,51 @@ function fade<M extends THREE.Material>(m: M): M {
   return m;
 }
 
+const NEAR_PHOTO = 2.3;
 export class Basemap {
   /** Suit la maquette : centre et rayon du sol visible */
   edge(root: THREE.Object3D, open: boolean) {
     const k = root.scale.x * (TABLE / 2); this.group.getWorldPosition(rim.rimMid.value); if (open) rim.rimR.value.set(2.9 * k, 4.3 * k); else rim.rimR.value.set(1e6, 2e6);
   }
-  group = new THREE.Group();
-  private lines = new THREE.LineSegments(new THREE.BufferGeometry(), fade(new THREE.LineBasicMaterial()));
+  group = new THREE.Group(); readonly terrain = new Terrain(); private ground = new Ground(this.terrain, fade);
+  /** Les traits suivent le relief, à peine devant lui pour ne pas y disparaître */
+  private lines = new THREE.LineSegments(new THREE.BufferGeometry(), fade(new THREE.LineBasicMaterial(), (s) => {
+    Object.assign(s.uniforms, this.terrain.u); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${LIFT}`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += ground(position.xz);').replace('#include <fog_vertex>', '#include <fog_vertex>\nif (hScale.x > 0.) gl_Position.z -= .0002 * gl_Position.w;');
+  }));
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), fade(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 })));
   private tiles = new THREE.Group();
   private run = 0;
   credit = '';
   onFail: () => void = () => {};
-  private target: THREE.WebGLRenderTarget | null = null; private top = new THREE.OrthographicCamera(); private flat = new THREE.Scene(); private stale = true;
-  /** Le fond en ligne vu de dessus, pour habiller les toits. Redessiné seulement quand il change */
+  private target: THREE.WebGLRenderTarget | null = null; private detail: THREE.WebGLRenderTarget | null = null; private top = new THREE.OrthographicCamera(); private flat = new THREE.Scene(); private stale = true; private detailed = false;
+  /** Le fond en ligne vu de dessus, pour habiller les toits et le relief. Redessiné seulement quand il change */
   photo(renderer: THREE.WebGLRenderer, open: boolean): THREE.Texture | null {
-    if (!this.tiles.children.length) return null; const ex = open ? OPEN : WIDE, ey = open ? OPEN : 1, w = open ? 2048 : 1536;
-    if (!this.target) { this.target = new THREE.WebGLRenderTarget(w, w, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace }); this.stale = true; }
-    if (!this.stale) return this.target.texture; this.stale = false;
-    const c = TABLE / 2, cam = this.top; cam.left = -c * ex; cam.right = c * ex; cam.top = c * ey; cam.bottom = -c * ey; cam.near = 0; cam.far = 10; cam.position.set(0, 5, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
-    const home = this.tiles.parent!, xr = renderer.xr.enabled, was = renderer.getRenderTarget(), clear = renderer.getClearAlpha(); this.flat.add(this.tiles); renderer.xr.enabled = false; renderer.setClearAlpha(0);
-    renderer.setRenderTarget(this.target); renderer.clear(); renderer.render(this.flat, cam); renderer.setRenderTarget(was); renderer.setClearAlpha(clear); renderer.xr.enabled = xr; home.add(this.tiles); return this.target.texture;
+    if (!this.tiles.children.length) return null; const need = open && this.terrain.on;
+    if (this.stale || !this.target) { this.target = this.snap(renderer, this.target, open ? OPEN : WIDE, open ? OPEN : 1, open ? 2048 : 1536); this.detailed = false; }
+    // Sur le relief, le milieu de la carte a sa propre photo, plus fine
+    if (need && !this.detailed) { this.detail = this.snap(renderer, this.detail, NEAR_PHOTO, NEAR_PHOTO, 2048); this.detailed = true; }
+    this.stale = false; return this.target.texture;
   }
-  constructor() { this.group.add(this.floor, this.tiles, this.lines); this.tiles.position.y = 0.001; this.lines.position.y = 0.003; }
+  private snap(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null, ex: number, ey: number, w: number): THREE.WebGLRenderTarget {
+    if (!target) { target = new THREE.WebGLRenderTarget(w, w, { depthBuffer: false, colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); target.texture.anisotropy = 8; }
+    const c = TABLE / 2, cam = this.top; cam.left = -c * ex; cam.right = c * ex; cam.top = c * ey; cam.bottom = -c * ey; cam.near = 0; cam.far = 10; cam.position.set(0, 5, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
+    const home = this.tiles.parent!, seen = this.tiles.visible, xr = renderer.xr.enabled, was = renderer.getRenderTarget(), clear = renderer.getClearAlpha(); this.flat.add(this.tiles); this.tiles.visible = true; renderer.xr.enabled = false; renderer.setClearAlpha(0);
+    renderer.setRenderTarget(target); renderer.clear(); renderer.render(this.flat, cam); renderer.setRenderTarget(was); renderer.setClearAlpha(clear); renderer.xr.enabled = xr; home.add(this.tiles); this.tiles.visible = seen; return target;
+  }
+  /** Passe du sol plat au relief, et tient à jour ce qui le recouvre. À appeler à chaque image */
+  drape(renderer: THREE.WebGLRenderer | null, open: boolean, dt: number) {
+    const t = this.terrain, on = t.on, p = this.ground.paper; this.ground.mesh.visible = on; this.floor.visible = this.tiles.visible = !on; if (this.veil.geometry !== (on ? this.ground.mesh.geometry : this.sheet)) { this.veil.geometry = on ? this.ground.mesh.geometry : this.sheet; if (on) { this.veil.scale.set(1, 1, 1); this.veil.position.set(0, 0.002, 0); } }
+    if (!on) return; t.step(dt); const photo = renderer && this.photo(renderer, open), c = TABLE; p.far.value = photo; p.near.value = this.detail?.texture ?? null; p.papered.value.set(photo ? 1 : 0, photo && open && this.detail ? 1 : 0); p.span.value.set(c * (open ? OPEN : WIDE), c * (open ? OPEN : 1), c * NEAR_PHOTO, c * NEAR_PHOTO);
+  }
+  constructor() { this.group.add(this.ground.mesh, this.floor, this.tiles, this.lines); this.tiles.position.y = 0.001; this.lines.position.y = 0.003; }
 
   /** Longueur d'un carreau de la grille, en km */
-  update(r: Region, theme: Theme, kind: Tiles, open = false): number {
+  update(r: Region, theme: Theme, kind: Tiles, open = false, light = false): number {
     const c = TABLE / 2, ex = open ? OPEN : WIDE, ey = open ? OPEN : 1, hx = r.half * ex, hy = r.half * ey, v: number[] = [];
     // Bords du sol : ceux de la table, ou ceux du monde s'ils sont plus proches
     // Carte ouverte : le monde se répète, le sol n'a pas de fin
     const [x0, x1, z0, z1] = open ? [-c * ex, c * ex, -c * ey, c * ey] : [c * Math.max(-ex, -r.cx / r.half), c * Math.min(ex, (1 - r.cx) / r.half), c * Math.max(-ey, -r.cy / r.half), c * Math.min(ey, (1 - r.cy) / r.half)];
-    for (const m of [this.floor, this.veil]) { m.scale.set(x1 - x0, 1, z1 - z0); m.position.x = (x0 + x1) / 2; m.position.z = (z0 + z1) / 2; }
+    for (const m of this.terrain.on ? [this.floor] : [this.floor, this.veil]) { m.scale.set(x1 - x0, 1, z1 - z0); m.position.x = (x0 + x1) / 2; m.position.z = (z0 + z1) / 2; }
     const lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * r.cy))) * 180) / Math.PI;
     const width = 2 * r.half * 40075 * Math.cos((lat * Math.PI) / 180);
     const pow = 10 ** Math.floor(Math.log10(width / 4)), km = [1, 2, 5, 10].map((k) => k * pow).filter((k) => k <= width / 3).pop() ?? pow;
@@ -103,18 +119,22 @@ export class Basemap {
       const p = clipUnit((seg[i] - cx) / hx, (seg[i + 1] - r.cy) / hy, (seg[i + 2] - cx) / hx, (seg[i + 3] - r.cy) / hy);
       if (p) v.push(p[0] * c * ex, 0, p[1] * c * ey, p[2] * c * ex, 0, p[3] * c * ey);
     }
+    const relief = this.terrain.on; let mark = grid * 3; if (relief) { const cut = (from: number, to: number) => { const o: number[] = []; for (let i = from; i < to; i += 6) { const n = Math.ceil(Math.hypot(v[i + 3] - v[i], v[i + 5] - v[i + 2]) / 0.035); for (let k = 0; k < n; k++) for (const q of [k / n, (k + 1) / n]) o.push(v[i] + (v[i + 3] - v[i]) * q, 0, v[i + 2] + (v[i + 5] - v[i + 2]) * q); } return o; }, a = cut(0, mark), b = cut(mark, v.length); mark = a.length; v.length = 0; for (const l of [a, b]) for (const x of l) v.push(x); this.ground.shape(open, light, r); }
     const col = new Float32Array(v.length), a = new THREE.Color(theme.line), b = new THREE.Color(theme.soft);
-    for (let i = 0; i < v.length / 3; i++) (i < grid ? a : b).toArray(col, i * 3);
+    for (let i = 0; i < v.length / 3; i++) (i * 3 < mark ? a : b).toArray(col, i * 3);
     this.lines.geometry.dispose(); this.lines.geometry = new THREE.BufferGeometry();
     this.lines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     this.lines.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.lines.material.vertexColors = true;
     this.floor.material.color.set(theme.bg).lerp(new THREE.Color(theme.line), 0.35);
+    this.ground.mesh.material.color.copy(this.floor.material.color); this.ground.paper.high.value.set(theme === DARK ? '#8d7f6c' : '#b9a78c');
     this.loadTiles(r, kind, open);
     return km;
   }
   /** Les objets posés sur la carte y laissent une ombre */
-  private veil = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  private sheet: THREE.BufferGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  private veil = new THREE.Mesh(this.sheet, this.cloth(new THREE.ShadowMaterial({ opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+  private cloth(m: THREE.ShadowMaterial) { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.terrain.u); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float edge;\n${LIFT}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nif (hScale.x > 0.) transformed.y += ground(position.xz) - step(.5, edge) * .2;'); }; return m; }
   shade(k: number) { (this.veil.material as THREE.ShadowMaterial).opacity = k; if (!this.veil.parent) { this.veil.receiveShadow = true; this.veil.position.y = 0.002; this.group.add(this.veil); } }
   /** Tuiles déjà reçues : elles servent de fond provisoire pendant qu'on zoome */
   private cache = new Map<string, THREE.Texture | null>();

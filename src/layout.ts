@@ -216,7 +216,7 @@ export function spread(p: Float32Array, ids: number[], gap: number, ex = (TABLE 
   }
 }
 
-export function computeLayout(m: Model, mode: Mode, opt: { depth: Depth; scale: Scale; props: boolean; region: Region; space?: { p: Float32Array; r: number; rings: number[]; plates?: number[] } | null; from?: number; until?: number; open?: boolean; group?: boolean; apart?: Set<number>; seen?: (i: number) => boolean; roof?: (x: number, y: number) => number; flat?: boolean; scope?: Uint8Array | null }): Layout {
+export function computeLayout(m: Model, mode: Mode, opt: { depth: Depth; scale: Scale; props: boolean; region: Region; space?: { p: Float32Array; r: number; rings: number[]; plates?: number[] } | null; from?: number; until?: number; open?: boolean; group?: boolean; apart?: Set<number>; seen?: (i: number) => boolean; roof?: (x: number, y: number) => number; ground?: (x: number, z: number) => number; flat?: boolean; scope?: Uint8Array | null }): Layout {
   /** Hors de l'onglet ouvert */
   const away = (i: number) => opt.scope?.[i] === 0;
   const curve = opt.flat ? () => 0 : bend;
@@ -345,14 +345,26 @@ export function computeLayout(m: Model, mode: Mode, opt: { depth: Depth; scale: 
   spread(out.node, here, R * 2.3, ex, ez);
   // Les objets passent au-dessus des toits, reliés au sol par un trait
   const over = (x: number, z: number) => (opt.roof ? opt.roof(opt.region.cx + (x / c) * opt.region.half, opt.region.cy + (z / c) * opt.region.half) : 0);
-  if (opt.roof) {
-    for (const i of here) out.node[i * 3 + 1] += over(out.node[i * 3], out.node[i * 3 + 2]);
-    for (const g of out.groups) { const h = over(g.p[0], g.p[2]); if (!h) continue; g.p[1] += h; out.lines.push(g.p[0], floor, g.p[2], ...g.p); for (const i of g.ids) out.node[i * 3 + 1] = g.p[1]; }
+  // Sur le relief, tout se pose au sol ; avec le temps en hauteur, seul un pied descend jusqu'au terrain
+  const soil = opt.ground ?? (() => 0), rise = (x: number, z: number) => over(x, z) + (cube ? 0 : soil(x, z));
+  if (opt.ground && !cube) {
+    for (const i of beyond) out.node[i * 3 + 1] += soil(out.node[i * 3], out.node[i * 3 + 2]);
+    for (const g of out.groups) { g.p[1] += soil(g.p[0], g.p[2]); for (const i of g.ids) out.node[i * 3 + 1] = g.p[1]; }
+  }
+  // Un sommet ne doit pas engloutir ce qui est posé en bas de l'échelle du temps
+  if (opt.ground && cube) {
+    for (const i of here) out.node[i * 3 + 1] = Math.max(out.node[i * 3 + 1], floor + lift + soil(out.node[i * 3], out.node[i * 3 + 2]));
+    for (const g of out.groups) { g.p[1] = Math.max(g.p[1], floor + g.r + soil(g.p[0], g.p[2])); for (const i of g.ids) out.node[i * 3 + 1] = g.p[1]; }
+  }
+  if (opt.roof || opt.ground) {
+    for (const i of here) out.node[i * 3 + 1] += rise(out.node[i * 3], out.node[i * 3 + 2]);
+    for (const g of out.groups) { const h = over(g.p[0], g.p[2]); if (!h) continue; g.p[1] += h; out.lines.push(g.p[0], floor + soil(g.p[0], g.p[2]), g.p[2], ...g.p); for (const i of g.ids) out.node[i * 3 + 1] = g.p[1]; }
   }
   for (const i of here) {
     // Un trait relie l'objet écarté à son point réel
     const [x, z] = truth.get(i)!, [nx, y, nz] = out.node.subarray(i * 3, i * 3 + 3);
-    if (Math.hypot(nx - x, nz - z) > R * 0.8 || (opt.roof && y > floor + lift + 0.01)) out.lines.push(x, cube ? y : floor + 0.004, z, nx, y, nz);
+    if (Math.hypot(nx - x, nz - z) > R * 0.8 || (opt.roof && y > floor + lift + 0.01 + soil(nx, nz))) out.lines.push(x, cube ? y : floor + 0.004 + soil(x, z), z, nx, y, nz);
+    if (cube && opt.ground && here.length < 3000) out.lines.push(x, floor, z, x, floor + soil(x, z), z);
   }
   // Sur la carte ouverte, une étagère semblerait posée à un vrai endroit : la barre d'état donne le nombre
   if (opt.open) out.missing = homeless.length; else shelf(out, homeless, -cx, floor + lift, c + 0.22, TABLE * WIDE, true, 'Sans lieu');
@@ -362,7 +374,7 @@ export function computeLayout(m: Model, mode: Mode, opt: { depth: Depth; scale: 
     for (const i of n.occs) {
       const o = m.occs[i], p = o.geo ? place(o.geo, opt.region) : null;
       if (!p || !inside(p) || o.start > until || o.end < from) continue;
-      const y = cube ? floor + 0.08 + ts!.at(o.start) * (H - 0.1) : floor + 0.015 + over(p[0], p[1]);
+      const y = cube ? floor + 0.08 + ts!.at(o.start) * (H - 0.1) : floor + 0.015 + rise(p[0], p[1]);
       out.occ.set([p[0], y, p[1]], i * 3); out.occR[i] = cube ? 0.02 : 0.014;
       trail.push(p[0], y, p[1]);
       if (cube && o.hasEnd) out.trails.push({ p: [p[0], y, p[1], p[0], floor + 0.08 + ts!.at(o.end) * (H - 0.1), p[1]], node: n.i });

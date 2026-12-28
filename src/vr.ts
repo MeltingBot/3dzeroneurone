@@ -47,6 +47,7 @@ export interface VrHost {
   shape(): { text: string; next(): void } | null;
   /** Bâtiments en volume : null hors de la carte */
   built(): { on: boolean; toggle(): void } | null;
+  hills(): { on: boolean; toggle(): void } | null;
   /** Rotation faite à la manette : les commandes tournent avec la personne */
   heading(): number;
   rows(): { node: number; cells: string[] }[]; recentre(): void; exit(): void;
@@ -121,6 +122,7 @@ export class VrUi {
       ['names', 'Libellés', () => v.setQuiet(!v.quiet), v.names && !v.quiet],
       ['home', 'Réinitialiser', () => { this.closeMenu(); h.select(null); v.overview(); h.recentre(); }],
     ];
+    if (h.hills()) views.push(['hills', 'Relief', () => h.hills()?.toggle(), h.hills()!.on]);
     if (h.built()) views.push(['city', 'Bâtiments', () => h.built()?.toggle(), h.built()!.on]);
     this.zones.set(this.bar, [
       ...views.map((q, i) => cell(q, 0, 0.5, i)), ...acts.map((q, i) => cell(q, 0.5, 0.5, i)),

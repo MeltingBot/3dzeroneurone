@@ -60,6 +60,12 @@ Sur PC, la carte occupe tout l'écran. Les éléments proches se réunissent sou
 
 « Bâtiments 3D » élève les immeubles sur la carte, avec les hauteurs d'OpenStreetMap, quel que soit le fond. Ils paraissent à l'échelle du quartier (environ 2 km de haut, 1 km en VR). En satellite, la photo aérienne habille les toits. Un élément situé sur un immeuble passe au-dessus du toit, relié au sol par un trait. Une hauteur absente d'OpenStreetMap est estimée par la source : ne pas s'en servir comme d'une mesure.
 
+« Relief » (icône de montagne) donne au sol les vraies altitudes, sur la carte et en Carte + temps, quel que soit le fond. Les éléments, zones, bâtiments et trajets se posent sur le terrain ; un lien qui passe derrière une montagne reste visible en transparence. En Carte + temps, le terrain passe sous l'axe des dates.
+
+- Vu de loin, un relief fidèle serait invisible : il est exagéré selon l'étendue, et la barre d'état indique de combien. Il est à l'échelle quand la carte montre moins de 20 km environ.
+- Les mesures sont espacées d'environ 30 m selon les pays. Le fond des mers et les terres sous le niveau de la mer sont ramenés à zéro.
+- Le relief est absent de la vue 2D.
+
 « 2D » (touche D) donne la vue standard : carte vue de dessus, graphe selon le canevas ZN au départ et timeline à plat. Glisser déplace, la molette zoome. « Carte + temps » et la VR repassent en 3D.
 
 Les zones dessinées dans ZeroNeurone (périmètre, quartier) apparaissent sur la carte.
@@ -144,4 +150,20 @@ La liaison est directe et chiffrée (WebRTC), sans serveur intermédiaire. Un Wi
 
 ## Confidentialité
 
-Une règle de sécurité dans la page interdit toute connexion hors de son origine, sauf les tuiles de carte. MediaPipe tente d'envoyer des statistiques d'usage à Google : cette règle les bloque. Le fond de carte en ligne est désactivé au départ. Une fois activé, OpenStreetMap ou Esri voient la zone affichée. Les bâtiments aussi sont coupés au départ : activés, OpenFreeMap voit la zone affichée.
+Une règle de sécurité dans la page interdit toute connexion hors de son origine, sauf les tuiles de carte. MediaPipe tente d'envoyer des statistiques d'usage à Google : cette règle les bloque. Le fond de carte en ligne est désactivé au départ. Une fois activé, OpenStreetMap ou Esri voient la zone affichée. Les bâtiments aussi sont coupés au départ : activés, OpenFreeMap voit la zone affichée. Même règle pour le relief, servi par Amazon Web Services.
+
+## Sources du relief
+
+Tuiles d'altitude « Terrain Tiles » (Mapzen, hébergées par AWS), la source qu'utilise ZeroNeurone. [Mentions demandées par les producteurs](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) :
+
+- ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736.
+- Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017.
+- Austria terrain data © offene Daten Österreichs, Digitales Geländemodell (DGM) Österreich.
+- Canada terrain data contains information licensed under the Open Government Licence, Canada.
+- Europe terrain data produced using Copernicus data and information funded by the European Union, EU-DEM layers.
+- Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.
+- Mexico terrain data source: INEGI, Continental relief, 2016.
+- New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved).
+- Norway terrain data © Kartverket.
+- United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved.
+- United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
