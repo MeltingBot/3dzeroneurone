@@ -88,14 +88,14 @@ npm run build
 npm run deploy
 ```
 
-Pour le site officiel, sur `3d.zeroneurone.com` :
+Pour le site officiel, sur `3d.zeroneurone.com` (Worker `old-wind-ce11`) :
 
 ```sh
 npm run build
 npm run deploy:prod
 ```
 
-Cette commande crée l'enregistrement DNS et le certificat. La zone `zeroneurone.com` doit être active sur le compte Cloudflare, sans CNAME existant pour `3d` ([documentation](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
+Cette commande crée l'enregistrement DNS et le certificat s'ils manquent. La zone `zeroneurone.com` doit être active sur le compte Cloudflare, sans CNAME existant pour `3d` ([documentation](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
 
 Pour déployer à chaque envoi sur GitHub, relier le dépôt au Worker dans le tableau de bord, avec `npm run build` comme commande de construction et `npm run deploy:prod` comme commande de déploiement.
 
