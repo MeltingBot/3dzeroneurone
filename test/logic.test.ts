@@ -1,3 +1,5 @@
+import { PbfWriter } from 'pbf';
+import { fold, grade, paintTile } from '../src/vector';
 import { describe, expect, it } from 'vitest';
 import { Frame, HandReader, Lone, clearL, Manipulator, posture, type Pt } from '../src/gestures';
 import { sample } from '../src/handview';
@@ -234,4 +236,16 @@ it('relief : altitudes lues, mer à zéro, échelle réelle de près', () => {
 it('relief : éléments posés au sol, et rien ne passe dessous avec le temps', () => {
   const m = dossier([at('a', 47, '2026-01-01T10:00:00Z'), at('b', 47.2, '2026-01-02T10:00:00Z')]), opt = { depth: 'space', scale: 'real', props: true, region: regionOf(allGeo(m)), open: true } as const, y = (mode: 'map' | 'cube', ground?: () => number) => computeLayout(m, mode, { ...opt, ground }).node[1];
   expect(y('map', () => 0.3) - y('map')).toBeCloseTo(0.3); expect(y('cube', () => -0.2)).toBeCloseTo(y('cube')); expect(y('cube', () => 0.4)).toBeCloseTo(-0.85 + 0.05 + 0.4);
+});
+it('plan vectoriel : largeurs, noms pliés, tuile dessinée sans nom coupé', () => {
+  expect(grade(5, [[10, 1], [20, 9]])).toBe(1); expect(grade(25, [[10, 1], [20, 9]])).toBe(9); expect(grade(15, [[10, 1], [20, 9]], 1)).toBe(5);
+  expect(fold('Saint-Germain en Laye', (s) => s.length, 16)).toEqual(['Saint-Germain en', 'Laye']);
+  const w = new PbfWriter(); w.writeMessage(3, (_: unknown, l: any) => {
+    l.writeVarintField(15, 2); l.writeStringField(1, 'place'); l.writeVarintField(5, 4096);
+    for (const x of [10, 2048]) l.writeMessage(2, (_: unknown, f: any) => { f.writePackedVarint(2, [0, 0, 1, x === 10 ? 1 : 2]); f.writeVarintField(3, 1); f.writePackedVarint(4, [9, x * 2, 4096]); }, null);
+    l.writeStringField(3, 'class'); l.writeStringField(3, 'name:fr'); for (const v of ['city', 'Bordure', 'Milieu']) l.writeMessage(4, (_: unknown, b: any) => b.writeStringField(1, v), null);
+  }, null);
+  const said: [string, number][] = []; let at = 0; const pen: any = new Proxy({}, { get: (_, k) => k === 'measureText' ? (s: string) => ({ width: s.length * 8 }) : k === 'translate' ? (x: number) => { at = x; } : k === 'fillText' ? (s: string) => said.push([s, at]) : () => {}, set: () => true });
+  paintTile(pen, w.finish(), 8, 0, 0, 512, false); expect(said.map((s) => s[0]).sort()).toEqual(['Bordure', 'Milieu']); expect(said.find((s) => s[0] === 'Bordure')![1]).toBeGreaterThanOrEqual(28); expect(said.find((s) => s[0] === 'Milieu')![1]).toBe(256);
+  said.length = 0; paintTile(pen, w.finish(), 8, 0, 0, 512, false, false); paintTile(pen, null, 8, 0, 0, 512, true); expect(said).toEqual([]);
 });

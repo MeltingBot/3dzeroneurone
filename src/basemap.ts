@@ -6,8 +6,14 @@ import { TABLE, WIDE, OPEN, mercX, mercY, type Region } from './layout';
 import { DARK, type Theme } from './labels';
 import { Ground, LIFT, Terrain } from './terrain';
 
-export type Tiles = 'none' | 'osm' | 'satellite';
-const SOURCES = {
+import MapWorker from './mapworker?worker&inline';
+import type { Ask } from './mapworker';
+
+/** `ofm` : OpenFreeMap, le fond de ZeroNeurone, dessiné ici. Les deux autres arrivent en images */
+export type Tiles = 'none' | 'ofm' | 'osm' | 'satellite';
+interface Source { url: ((z: number, x: number, y: number) => string) | null; max: number; credit: string }
+const SOURCES: Record<Exclude<Tiles, 'none'>, Source> = {
+  ofm: { url: null, max: 18, credit: '© OpenFreeMap © OpenMapTiles © OpenStreetMap' },
   osm: { url: (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, max: 19, credit: '© OpenStreetMap' },
   satellite: { url: (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, max: 18, credit: '© Esri, Maxar, Earthstar Geographics' },
 };
@@ -128,7 +134,7 @@ export class Basemap {
     this.lines.material.vertexColors = true;
     this.floor.material.color.set(theme.bg).lerp(new THREE.Color(theme.line), 0.35);
     this.ground.mesh.material.color.copy(this.floor.material.color); this.ground.paper.high.value.set(theme === DARK ? '#8d7f6c' : '#b9a78c');
-    this.loadTiles(r, kind, open);
+    this.loadTiles(r, kind, open, theme === DARK, light);
     return km;
   }
   /** Les objets posés sur la carte y laissent une ombre */
@@ -139,37 +145,53 @@ export class Basemap {
   /** Tuiles déjà reçues : elles servent de fond provisoire pendant qu'on zoome */
   private cache = new Map<string, THREE.Texture | null>();
   private timer = 0; private failed = false;
-  private loadTiles(r: Region, kind: Tiles, open: boolean) {
+  /** Tuiles à dessiner : trois à la fois, et on abandonne celles qu'on ne regarde plus */
+  private worker: Worker | null = null; private line: Ask[] = []; private asked = new Map<string, (image: ImageBitmap | null) => void>();
+  private paint(ask: Ask, done: (image: ImageBitmap | null) => void) { this.asked.set(ask.id, done); this.line.push(ask); this.feed(); }
+  private feed() {
+    if (!this.worker) { this.worker = new MapWorker(); this.worker.onmessage = (e: MessageEvent<{ id: string; image?: ImageBitmap; error?: string }>) => { const done = this.asked.get(e.data.id); this.asked.delete(e.data.id); this.sent--; done?.(e.data.image ?? null); this.feed(); }; }
+    while (this.sent < 3 && this.line.length) { this.sent++; this.worker.postMessage(this.line.shift()!); }
+  }
+  private sent = 0;
+  private loadTiles(r: Region, kind: Tiles, open: boolean, dark: boolean, light: boolean) {
     const run = ++this.run; clearTimeout(this.timer);
     this.credit = kind === 'none' ? '' : SOURCES[kind].credit;
     if (kind === 'none') { this.clearTiles(); this.failed = false; return; }
-    const src = SOURCES[kind], top = Math.max(0, Math.min(src.max, Math.round(Math.log2(4 / (2 * r.half))))), want: [number, number, number, number, number][] = [];
+    // Une tuile d'OpenFreeMap en vaut quatre des autres : elle est deux fois plus large
+    const src = SOURCES[kind], top = Math.max(0, Math.min(src.max, Math.round(Math.log2((src.url ? 4 : 2) / (2 * r.half))))), want: [number, number, number, number, number][] = [];
     // Carte ouverte : le lointain se contente de tuiles larges, le milieu garde le détail
     for (const [z, ex, ey] of open ? [[Math.max(0, top - 2), OPEN, OPEN], [top, 2.3, 2.3]] : [[top, WIDE, 1]]) {
       const n = 2 ** z; if (open && z === top && ex === OPEN) continue;
       for (let x = Math.floor((r.cx - r.half * ex) * n); x <= Math.floor((r.cx + r.half * ex) * n); x++) for (let y = Math.floor((r.cy - r.half * ey) * n); y <= Math.floor((r.cy + r.half * ey) * n); y++) if (y >= 0 && y < n && (open || (x >= 0 && x < n))) want.push([x, y, z, ex, ey]);
     }
-    const around = (a: number, x: number) => ((x % 2 ** a) + 2 ** a) % 2 ** a, key = (a: number, x: number, y: number) => `${kind}/${a}/${around(a, x)}/${y}`;
+    const around = (a: number, x: number) => ((x % 2 ** a) + 2 ** a) % 2 ** a, key = (a: number, x: number, y: number, bare = false) => `${kind}${src.url || !dark ? '' : '-nuit'}${bare ? '-muet' : ''}/${a}/${around(a, x)}/${y}`;
+    // Au loin, les noms paraîtraient énormes et coupés au bord du détail : on s'en passe
+    const mute = (z: number) => !src.url && open && z !== top;
     const redraw = () => {
       this.clearTiles(); this.stale = true;
       for (const [x, y, z, ex, ey] of want) for (let up = 0; up <= Math.min(z, 6); up++) {
-        const t = this.cache.get(key(z - up, x >> up, y >> up)); if (!t) continue;
+        const t = this.cache.get(key(z - up, x >> up, y >> up, mute(z))) ?? this.cache.get(key(z - up, x >> up, y >> up, !mute(z))); if (!t) continue;
         const n = 2 ** z; this.quad(t, z - up, x >> up, y >> up, [x / n, y / n, (x + 1) / n, (y + 1) / n], r, open && z === top ? 2 : 1, ex, ey); break;
       }
     };
     redraw();
     // On attend la fin du geste avant de demander des tuiles
     this.timer = window.setTimeout(() => {
+      const still = new Set(want.map(([x, y, z]) => key(z, x, y, mute(z)))); this.line = this.line.filter((a) => still.has(a.id) || (this.cache.delete(a.id), this.asked.delete(a.id), false));
+      const fail = (k: string) => { this.cache.delete(k); if (!this.failed) { this.failed = true; this.onFail(); } };
+      const got = (k: string, t: THREE.Texture) => {
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; this.cache.set(k, t); const most = src.url ? 500 : 110;
+        for (const [old, tex] of this.cache) { if (this.cache.size <= most) break; if (tex && !still.has(old)) { tex.dispose(); (tex.image as ImageBitmap).close?.(); this.cache.delete(old); } }
+        if (run === this.run) redraw();
+      };
+      // Le milieu de la carte d'abord
+      if (!src.url) want.sort((p, q) => Math.hypot((p[0] + 0.5) / 2 ** p[2] - r.cx, (p[1] + 0.5) / 2 ** p[2] - r.cy) - Math.hypot((q[0] + 0.5) / 2 ** q[2] - r.cx, (q[1] + 0.5) / 2 ** q[2] - r.cy));
       for (const [x, y, z] of want) {
-        const k = key(z, x, y); if (this.cache.has(k)) continue;
+        const k = key(z, x, y, mute(z)); if (this.cache.has(k)) continue;
         this.cache.set(k, null);
+        if (!src.url) { this.paint({ id: k, z, x: around(z, x), y, size: light ? 512 : 768, dark, names: !mute(z) }, (image) => { if (!image) { fail(k); return; } const t = new THREE.Texture(image); t.flipY = false; got(k, t); }); continue; }
         const img = new Image(); img.crossOrigin = 'anonymous';
-        img.onerror = () => { this.cache.delete(k); if (!this.failed) { this.failed = true; this.onFail(); } };
-        img.onload = () => {
-          const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; this.cache.set(k, t);
-          for (const [old, tex] of this.cache) { if (this.cache.size <= 500) break; if (tex && old !== k) { tex.dispose(); this.cache.delete(old); } }
-          if (run === this.run) redraw();
-        };
+        img.onerror = () => fail(k); img.onload = () => got(k, new THREE.Texture(img));
         img.src = src.url(z, around(z, x), y);
       }
     }, 200);

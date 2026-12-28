@@ -202,7 +202,7 @@ function drawOptions() {
   if (tab === 'time' || tab === 'cube') choice('ruler', 'Échelle', view.scale, [['real', 'durées réelles'], ['order', 'ordre seul']], (v) => { view.scale = v as any; relayout(); });
   if (tab === 'time' && model.occs.some((o) => o.kind === 'property')) button('calendar-days', 'Dates des fiches', () => { view.props = !view.props; steps = stepsOf(model!, view.props); when.a = 0; when.b = steps.length - 1; relayout(); }, view.props);
   if (tab === 'map' || tab === 'cube') {
-    choice('layers', 'Fond', view.tiles, [['none', 'hors ligne'], ['osm', 'OpenStreetMap'], ['satellite', 'satellite']], (v) => {
+    choice('layers', 'Fond', view.tiles, [['none', 'hors ligne'], ['ofm', 'OpenFreeMap'], ['osm', 'OpenStreetMap'], ['satellite', 'satellite']], (v) => {
       view.tiles = v as any; view.refreshBasemap(); drawStatus();
     });
     button('group', 'Regrouper', toggleGroups, view.grouping);
@@ -239,13 +239,13 @@ function toggleBuilt() {
 function toggleHills() { view.setHills(!view.hills); drawOptions(); drawStatus(); vrUi?.refresh(); }
 view.frugal = fingers; view.basemap.terrain.onFail = () => toast("Le relief n'a pas pu être chargé.");
 view.buildings.onFail = () => toast("Les bâtiments n'ont pas pu être chargés.");
-view.basemap.onFail = () => toast(location.protocol === 'file:' && view.tiles === 'osm' ? "OpenStreetMap refuse les pages ouvertes par double-clic. Choisis le fond satellite, ou ouvre ZN3D depuis une adresse web." : "Le fond de carte en ligne n'a pas pu être chargé.");
+view.basemap.onFail = () => toast(location.protocol === 'file:' && view.tiles === 'osm' ? "OpenStreetMap refuse les pages ouvertes par double-clic. Choisis le fond OpenFreeMap." : "Le fond de carte en ligne n'a pas pu être chargé.");
 view.onSlow = () => toast('Calcul de la disposition.');
 view.onRegion = () => drawStatus();
 function drawStatus() {
   if (!model || !view.layout) return;
   const s = view.scope, p = s ? [`${s.reduce((k, v) => k + +(v === MEMBER), 0)} éléments sur ${count(model.nodes.length)}`, `${s.reduce((k, v) => k + +(v === NEAR), 0)} voisins en retrait`] : [`${count(model.nodes.length)} éléments`, `${count(model.links.length)} liens`], miss = view.layout.missing;
-  if (tab === 'map' || tab === 'cube') { if (miss) p.push(`${count(miss)} sans lieu`); if (view.layout.outside) p.push(`${count(view.layout.outside)} hors du cadre`); p.push(view.tiles === 'none' ? `carreau de ${view.gridKm.toLocaleString('fr-FR', { maximumSignificantDigits: 2 })} km` : view.basemap.credit); if (tab === 'map' && view.built && !view.flat) p.push(view.closeEnough ? CREDIT : 'zoome pour voir les bâtiments'); if (view.hilly) { const k = view.exaggerated; p.push(k < 1.2 ? 'relief à l’échelle' : `relief exagéré ${k.toLocaleString('fr-FR', { maximumFractionDigits: k < 5 ? 1 : 0 })} fois`, RELIEF_CREDIT); } }
+  if (tab === 'map' || tab === 'cube') { if (miss) p.push(`${count(miss)} sans lieu`); if (view.layout.outside) p.push(`${count(view.layout.outside)} hors du cadre`); p.push(view.tiles === 'none' ? `carreau de ${view.gridKm.toLocaleString('fr-FR', { maximumSignificantDigits: 2 })} km` : view.basemap.credit); if (tab === 'map' && view.built && !view.flat) if (!view.closeEnough) p.push('zoome pour voir les bâtiments'); else if (view.tiles !== 'ofm') p.push(CREDIT); if (view.hilly) { const k = view.exaggerated; p.push(k < 1.2 ? 'relief à l’échelle' : `relief exagéré ${k.toLocaleString('fr-FR', { maximumFractionDigits: k < 5 ? 1 : 0 })} fois`, RELIEF_CREDIT); } }
   if (tab === 'time' && miss) p.push(`${count(miss)} sans date`);
   if ((tab === 'time' || tab === 'cube') && view.scale === 'order') p.push('écarts de temps non proportionnels');
   if (model.lake) { const k = model.lake, f = count; p.push(k.shown < k.total ? `Datalake : les ${f(k.shown)} éléments les plus liés sur ${f(k.total)}` : `Datalake : ${f(k.total)} éléments, ${f(k.allLinks)} liens`); }
@@ -253,7 +253,7 @@ function drawStatus() {
   if (when.on && view.when && canTime()) { const w = view.when, n = w.glow.node.reduce((s, v) => s + v, 0), l = w.glow.link.reduce((s, v) => s + +(v === FULL), 0); if (!w.keep) p.push(`${w.node.reduce((s, v) => s + +(v === ACTIVE), 0)} à cette date`); p.push(n || l ? `en cours : ${n} élément${n > 1 ? 's' : ''}, ${l} lien${l > 1 ? 's' : ''}` : 'rien en cours'); }
   $('info').textContent = p.join(' · ');
   // Sur téléphone, seule la mention de la source, obligatoire, reste sur la carte
-  const credit = [view.onMap && view.tiles !== 'none' && view.basemap.credit, tab === 'map' && view.built && !view.flat && view.closeEnough && CREDIT, view.hilly && RELIEF_CREDIT].filter(Boolean).join(' · ');
+  const credit = [view.onMap && view.tiles !== 'none' && view.basemap.credit, view.tiles !== 'ofm' && tab === 'map' && view.built && !view.flat && view.closeEnough && CREDIT, view.hilly && RELIEF_CREDIT].filter(Boolean).join(' · ');
   $('status').textContent = phone ? credit : p.join(' · '); $('status').hidden = phone && (!credit || tab === 'list');
 }
 function fillFilter() {

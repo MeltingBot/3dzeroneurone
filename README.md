@@ -8,7 +8,7 @@
 
 Visionneuse 3D et VR des archives [ZeroNeurone](https://github.com/MeltingBot/zeroneurone), dans le navigateur et en lecture seule.
 
-![Version 0.5.1](https://img.shields.io/badge/version-0.5.1-e8743b)
+![Version 0.5.2](https://img.shields.io/badge/version-0.5.2-e8743b)
 ![Lecture seule](https://img.shields.io/badge/archive-lecture_seule-2b3a8f)
 ![WebXR](https://img.shields.io/badge/VR-WebXR-29a3dc)
 ![three.js](https://img.shields.io/badge/rendu-three.js-1a1816)
@@ -27,7 +27,7 @@ Exporte un dossier de ZeroNeurone en ZIP et dépose-le dans la page : le graphe 
 | | |
 |---|---|
 | <img src="docs/captures/temporel.webp" alt="Graphe à une date donnée, éléments actifs en ambre"><br>**Temporel.** Les éléments et les liens s'allument pendant leurs périodes. | <img src="docs/captures/carte-temps.webp" alt="Carte d'Europe surmontée d'un axe des dates"><br>**Carte + temps.** Les dates montent au-dessus du sol, les trajets se lisent en relief. |
-| <img src="docs/captures/hierarchie.webp" alt="Graphe hiérarchique en paliers"><br>**Hiérarchique.** Une des dispositions du graphe, avec force, clusters, circulaire et canevas ZN. | <img src="docs/captures/carte.webp" alt="Carte d'Europe avec éléments regroupés"><br>**Carte.** Fond hors ligne, OpenStreetMap ou satellite, avec bâtiments 3D en option. |
+| <img src="docs/captures/hierarchie.webp" alt="Graphe hiérarchique en paliers"><br>**Hiérarchique.** Une des dispositions du graphe, avec force, clusters, circulaire et canevas ZN. | <img src="docs/captures/carte.webp" alt="Carte d'Europe avec éléments regroupés"><br>**Carte.** Fond hors ligne, OpenFreeMap, OpenStreetMap ou satellite, avec bâtiments 3D en option. |
 | <img src="docs/captures/timeline.webp" alt="Timeline, une ligne par élément"><br>**Timeline.** Une ligne par élément, à l'échelle des durées réelles. | <img src="docs/captures/graphe-clair.webp" alt="Le même graphe en thème clair"><br>**Clair ou sombre.** Les deux thèmes reprennent ceux de ZeroNeurone. |
 | <img src="docs/captures/relief.webp" alt="Massif du Mont-Blanc en relief, avec éléments et zone posés sur le terrain"><br>**Relief.** Les vraies altitudes, sous la carte et sous Carte + temps. | |
 
@@ -102,7 +102,7 @@ Pour déployer à chaque envoi sur GitHub, relier le dépôt au Worker dans le t
 
 ## État du projet
 
-Version 0.5.1, encore jeune. Les tests passent dans un navigateur et un casque simulés. Les retours d'essais sur de vrais téléphones, Cardboard et manettes sont bienvenus dans les [tickets](https://github.com/MeltingBot/3dzeroneurone/issues).
+Version 0.5.2, encore jeune. Les tests passent dans un navigateur et un casque simulés. Les retours d'essais sur de vrais téléphones, Cardboard et manettes sont bienvenus dans les [tickets](https://github.com/MeltingBot/3dzeroneurone/issues).
 
 ## Licence et crédits
 

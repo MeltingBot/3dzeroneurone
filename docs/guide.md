@@ -40,7 +40,11 @@ Le graphe s'ouvre en volume : la position des éléments vient de leurs liens, p
 
 La 2D et la 3D gardent chacune leur disposition. En VR, le bouton « Forme » du menu passe à la suivante. La hiérarchie suit le sens des liens ; un lien sans sens part de son élément d'origine. Un lien à double sens met ses deux bouts au même niveau, côte à côte : un couple dans une généalogie, par exemple. Si l'un commande déjà l'autre par d'autres flèches, ce sont elles qui comptent. Dans une boucle, une flèche au moins remonte.
 
-Sur les cartes, le zoom vise l'objet ou le lieu sous le pointeur. Les objets qui se chevauchent s'écartent, un trait les relie à leur point réel. Le fond hors ligne n'a que les côtes et les frontières : pour voir une ville, choisir OpenStreetMap ou Esri. OpenStreetMap refuse les pages ouvertes par double-clic : dans ce cas, prendre le satellite ou héberger la page.
+Sur les cartes, le zoom vise l'objet ou le lieu sous le pointeur. Les objets qui se chevauchent s'écartent, un trait les relie à leur point réel. Le fond hors ligne n'a que les côtes et les frontières : pour voir une ville, choisir un fond en ligne.
+
+- OpenFreeMap : le plan de ZeroNeurone, clair ou sombre selon le thème, avec les noms en français quand ils existent. Il marche aussi dans la page ouverte par double-clic. ZN3D le dessine lui-même à partir des données : l'aspect est proche de ZeroNeurone, sans être identique.
+- OpenStreetMap : le plan détaillé, en secours. Il refuse les pages ouvertes par double-clic.
+- Satellite : les photos aériennes d'Esri.
 
 Le réglage « Glisser » donne au bouton gauche le rôle de tourner ou de déplacer. Le choix est retenu à part pour les cartes.
 
@@ -150,7 +154,7 @@ La liaison est directe et chiffrée (WebRTC), sans serveur intermédiaire. Un Wi
 
 ## Confidentialité
 
-Une règle de sécurité dans la page interdit toute connexion hors de son origine, sauf les tuiles de carte. MediaPipe tente d'envoyer des statistiques d'usage à Google : cette règle les bloque. Le fond de carte en ligne est désactivé au départ. Une fois activé, OpenStreetMap ou Esri voient la zone affichée. Les bâtiments aussi sont coupés au départ : activés, OpenFreeMap voit la zone affichée. Même règle pour le relief, servi par Amazon Web Services.
+Une règle de sécurité dans la page interdit toute connexion hors de son origine, sauf les tuiles de carte. MediaPipe tente d'envoyer des statistiques d'usage à Google : cette règle les bloque. Le fond de carte en ligne est désactivé au départ. Une fois activé, son fournisseur (OpenFreeMap, OpenStreetMap ou Esri) voit la zone affichée. Les bâtiments aussi sont coupés au départ : activés, OpenFreeMap voit la zone affichée. Même règle pour le relief, servi par Amazon Web Services.
 
 ## Sources du relief
 
