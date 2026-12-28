@@ -41,5 +41,6 @@
   "engines": {
     "node": ">=22"
   },
-  "description": "Visionneuse 3D et VR des archives ZeroNeurone, en lecture seule"
+  "description": "Visionneuse 3D et VR des archives ZeroNeurone, en lecture seule",
+  "license": "EUPL-1.2"
 }

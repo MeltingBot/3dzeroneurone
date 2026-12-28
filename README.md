@@ -12,6 +12,7 @@ Visionneuse 3D et VR des archives [ZeroNeurone](https://github.com/MeltingBot/ze
 ![Lecture seule](https://img.shields.io/badge/archive-lecture_seule-2b3a8f)
 ![WebXR](https://img.shields.io/badge/VR-WebXR-29a3dc)
 ![three.js](https://img.shields.io/badge/rendu-three.js-1a1816)
+[![Licence EUPL 1.2](https://img.shields.io/badge/licence-EUPL_1.2-555)](LICENSE)
 
 [Ouvrir l'application](https://3d.zeroneurone.com) · [Guide complet](docs/guide.md) · [Déployer sur Cloudflare](#déployer-sur-cloudflare)
 
@@ -102,8 +103,10 @@ Pour déployer à chaque envoi sur GitHub, relier le dépôt au Worker dans le t
 
 Version 0.5, encore jeune. Les tests passent dans un navigateur et un casque simulés. Les retours d'essais sur de vrais téléphones, Cardboard et manettes sont bienvenus dans les [tickets](https://github.com/MeltingBot/3dzeroneurone/issues).
 
-## Crédits
+## Licence et crédits
 
-Couleurs, règles de thème et logo d'origine viennent de [ZeroNeurone](https://github.com/MeltingBot/zeroneurone) (EUPL 1.2).
+ZeroNeurone 3D est publié sous licence [EUPL 1.2](LICENSE), comme ZeroNeurone.
+
+Couleurs, règles de thème et logo d'origine viennent de [ZeroNeurone](https://github.com/MeltingBot/zeroneurone).
 
 Composants : three.js, fflate, qrcode-generator, d3-force-3d et dagre (MIT), jsQR et MediaPipe (Apache 2.0), icônes Lucide, topojson-client et world-atlas (ISC), Natural Earth (domaine public). Cartes : OpenStreetMap, OpenFreeMap et Esri.
