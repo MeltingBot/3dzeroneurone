@@ -1,0 +1,12 @@
+// Page d'accueil : PC, tablette, téléphone debout et couché, clair et sombre
+import { chromium } from 'playwright-core'; import { mkdirSync } from 'node:fs';
+const [, , url, out] = process.argv; mkdirSync(out, { recursive: true }); const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] }); let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'ok' : 'RATÉ', n, x); };
+for (const [n, w, h, tel] of [['pc', 1280, 720], ['petit', 1000, 620], ['tablette', 800, 1100, 1], ['debout', 390, 780, 1], ['couche', 780, 360, 1]]) for (const dark of [0, 1]) {
+  const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: !!tel, isMobile: !!tel, colorScheme: dark ? 'dark' : 'light' }), p = await c.newPage(); p.on('pageerror', (e) => { bad++; console.log('PAGEERR', e.message); });
+  await p.goto(url); await p.waitForFunction(() => window.zn3d); await p.waitForTimeout(400); const r = await p.evaluate(() => { const m = document.querySelector('main'), q = document.querySelector('#pick').getBoundingClientRect(); return { cards: [...document.querySelectorAll('.cards li')].filter((e) => e.querySelector('svg') && e.scrollWidth <= e.clientWidth).length, side: m.scrollWidth - m.clientWidth, pick: q.bottom, more: m.scrollHeight - m.clientHeight }; });
+  ok(`${n} ${dark ? 'sombre' : 'clair'}`, r.cards === 8 && r.side <= 0 && r.pick <= h, JSON.stringify(r)); await p.screenshot({ path: `${out}/${n}-${dark ? 'n' : 'c'}.jpg`, type: 'jpeg' });
+  if (n === 'debout') { await p.evaluate(() => document.querySelector('main').scrollTo(0, 1e4)); await p.screenshot({ path: `${out}/${n}-bas-${dark ? 'n' : 'c'}.jpg`, type: 'jpeg' }); }
+  if (n === 'pc' && !dark) { await p.click('#theme0'); ok('thème', await p.evaluate(() => document.documentElement.dataset.theme) === 'dark'); const [f] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pick')]); await f.setFiles({ name: 'x.zip', mimeType: 'application/zip', buffer: Buffer.from('pas un zip') }); await p.waitForTimeout(500); ok('erreur lisible', await p.isVisible('#error'), await p.textContent('#error')); await p.screenshot({ path: `${out}/pc-erreur.jpg`, type: 'jpeg' }); await p.click('#link0'); await p.waitForTimeout(300); ok('liaison', await p.isVisible('#linkask')); }
+  await c.close();
+}
+await b.close(); process.exit(bad ? 1 : 0);

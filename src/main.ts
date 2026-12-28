@@ -38,6 +38,7 @@ const DRESS: [string, Icon | '2D', string, string?][] = [
   ['aspc', 'monitor', 'Je suis sur le PC'], ['asphone', 'smartphone', 'Je suis sur le téléphone'], ['linkcut', 'unlink', 'Couper la liaison'], ['swap', 'monitor', 'Utiliser cet appareil comme écran'], ['copycode', 'copy', 'Copier'],
 ];
 for (const [id, name, label, tip] of DRESS) dress($(id), name, label, tip);
+for (const e of document.querySelectorAll<HTMLElement>('[data-icon]')) e.prepend(icon(e.dataset.icon as Icon, e.tagName === 'A' ? 14 : 16));
 
 const canvas = $<HTMLCanvasElement>('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -285,8 +286,8 @@ function applyFilter() {
 let typing = 0; $('filter').onchange = applyFilter; $('search').oninput = () => { clearTimeout(typing); if ((model?.nodes.length ?? 0) > 5000) typing = window.setTimeout(applyFilter, 250); else applyFilter(); };
 $('search').onkeydown = (e) => { if (e.key === 'Enter' && view.matches?.size) { const i = [...view.matches][0]; if (phone) $('search').blur(); mineNow(); select({ kind: 'node', i }); view.bring({ kind: 'node', i }, 1, 2.2); } };
 const system = matchMedia('(prefers-color-scheme: dark)'); let chosen: typeof DARK | null = null;
-function applyTheme() { const t = chosen ?? (system.matches ? DARK : LIGHT); document.documentElement.dataset.theme = t === DARK ? 'dark' : 'light'; dress($('theme'), t === DARK ? 'sun' : 'moon', 'Thème', t === DARK ? 'Thème clair' : 'Thème sombre'); view.setTheme(t); guide?.icons(); vrUi?.refresh(); }
-$('theme').onclick = () => { chosen = view.theme === DARK ? LIGHT : DARK; applyTheme(); };
+function applyTheme() { const t = chosen ?? (system.matches ? DARK : LIGHT); document.documentElement.dataset.theme = t === DARK ? 'dark' : 'light'; const other = t === DARK ? 'Thème clair' : 'Thème sombre'; dress($('theme'), t === DARK ? 'sun' : 'moon', 'Thème', other); $('theme0').replaceChildren(icon(t === DARK ? 'sun' : 'moon', 14), other); view.setTheme(t); guide?.icons(); vrUi?.refresh(); }
+$('theme').onclick = $('theme0').onclick = () => { chosen = view.theme === DARK ? LIGHT : DARK; applyTheme(); };
 system.onchange = applyTheme;
 
 // ─── Navigation dans le temps ────────────────────────────────
