@@ -64,7 +64,7 @@ Sur PC, la carte occupe tout l'écran. Les éléments proches se réunissent sou
 
 « Bâtiments 3D » élève les immeubles sur la carte, avec les hauteurs d'OpenStreetMap, quel que soit le fond. Ils paraissent à l'échelle du quartier (environ 2 km de haut, 1 km en VR). En satellite, la photo aérienne habille les toits. Un élément situé sur un immeuble passe au-dessus du toit, relié au sol par un trait. Une hauteur absente d'OpenStreetMap est estimée par la source : ne pas s'en servir comme d'une mesure.
 
-« Relief » (icône de montagne) donne au sol les vraies altitudes, sur la carte et en Carte + temps, quel que soit le fond. Les éléments, zones, bâtiments et trajets se posent sur le terrain ; un lien qui passe derrière une montagne reste visible en transparence. En Carte + temps, le terrain passe sous l'axe des dates.
+« Relief » (icône de montagne) donne au sol les vraies altitudes, sur la carte et en Carte + temps, quel que soit le fond. Les éléments, zones, bâtiments et trajets se posent sur le terrain ; un lien qui passe derrière une montagne reste visible en transparence. En Carte + temps, le terrain passe sous l'axe des dates. Un relief grossier apparaît d'abord, puis il s'affine.
 
 - Vu de loin, un relief fidèle serait invisible : il est exagéré selon l'étendue, et la barre d'état indique de combien. Il est à l'échelle quand la carte montre moins de 20 km environ.
 - Les mesures sont espacées d'environ 30 m selon les pays. Le fond des mers et les terres sous le niveau de la mer sont ramenés à zéro.

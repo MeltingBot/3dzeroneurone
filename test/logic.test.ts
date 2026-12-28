@@ -1,3 +1,4 @@
+import { strToU8, zlibSync } from 'fflate';
 import { PbfWriter } from 'pbf';
 import { fold, grade, paintTile } from '../src/vector';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +9,8 @@ import { clipUnit } from '../src/basemap';
 import { formatDate, parseDate, buildModel, findMeetings } from '../src/model';
 import { computeLayout, regionOf, allGeo } from '../src/layout';
 import { arrange, circle, communities, graphOf, ranks } from '../src/arrange';
-import { exaggeration, readHeights } from '../src/terrain';
+import { exaggeration } from '../src/terrain';
+import { assemble, cover, half, readHeights, readPng } from '../src/heights';
 import * as THREE from 'three';
 
 /** Main ouverte ou pincée, centrée en (cx, cy) */
@@ -248,4 +250,19 @@ it('plan vectoriel : largeurs, noms pliés, tuile dessinée sans nom coupé', ()
   const said: [string, number][] = []; let at = 0; const pen: any = new Proxy({}, { get: (_, k) => k === 'measureText' ? (s: string) => ({ width: s.length * 8 }) : k === 'translate' ? (x: number) => { at = x; } : k === 'fillText' ? (s: string) => said.push([s, at]) : () => {}, set: () => true });
   paintTile(pen, w.finish(), 8, 0, 0, 512, false); expect(said.map((s) => s[0]).sort()).toEqual(['Bordure', 'Milieu']); expect(said.find((s) => s[0] === 'Bordure')![1]).toBeGreaterThanOrEqual(28); expect(said.find((s) => s[0] === 'Milieu')![1]).toBe(256);
   said.length = 0; paintTile(pen, w.finish(), 8, 0, 0, 512, false, false); paintTile(pen, null, 8, 0, 0, 512, true); expect(said).toEqual([]);
+});
+it('relief : sol grossier en attendant le détail', () => {
+  const a = { z: 5, x0: -1, x1: 2, y0: 4, y1: 7 }, flat = (v: number) => new Float32Array(65536).fill(v), seen: string[] = [];
+  expect(cover(a, 2)).toHaveLength(2); expect(cover(a, 6)).toEqual([]);
+  const h = assemble(a, (z, x, y) => { seen.push(`${z}/${x}/${y}`); return z === 5 && x === 0 && y === 4 ? flat(900) : z === 3 ? flat(x < 0 ? 100 : 300) : null; });
+  expect([h.m[0], h.m[256], h.m[256 * 3], h.m[1024 * 1023]]).toEqual([100, 900, 300, 100]); expect(h.mean).toHaveLength(32 * 32); expect(seen).toContain('3/-1/1'); expect(h.slopes[2 * 1024 * 100 + 2 * 60]).toBe(0);
+  const ramp = Float32Array.from({ length: 65536 }, (_, i) => i % 256), r = assemble({ z: 2, x0: 1, x1: 1, y0: 0, y1: 0 }, (z) => z === 1 ? ramp : null); expect(r.m[128]).toBeCloseTo(191.75); expect(r.m[129] - r.m[128]).toBeCloseTo(0.5);
+  for (const v of [0, 1, -0.5, 3.14159, 0.01, 100]) expect(THREE.DataUtils.fromHalfFloat(half(v))).toBeCloseTo(v, 1);
+});
+it('relief : image PNG lue sans le navigateur, avec ses cinq filtres', () => {
+  const w = 5, h = 5, px = (x: number, y: number) => [(x * 60 + y * 7) & 255, (x * x * 31 + y * 90) & 255, (255 - x * y * 13) & 255], raw: number[] = [], at = (x: number, y: number, c: number) => (x < 0 || y < 0 ? 0 : px(x, y)[c]);
+  for (let y = 0; y < h; y++) { raw.push(y); for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) { const a = at(x - 1, y, c), b = at(x, y - 1, c), d = at(x - 1, y - 1, c), p = a + b - d, near = [a, b, d].reduce((m, v) => (Math.abs(p - v) < Math.abs(p - m) ? v : m)); raw.push((at(x, y, c) - [0, a, b, (a + b) >> 1, near][y]) & 255); } }
+  const chunk = (t: string, d: Uint8Array) => { const o = new Uint8Array(d.length + 12); new DataView(o.buffer).setUint32(0, d.length); o.set(strToU8(t), 4); o.set(d, 8); return o; }, head = new Uint8Array(13); new DataView(head.buffer).setUint32(0, w); new DataView(head.buffer).setUint32(4, h); head[8] = 8; head[9] = 2;
+  const z = zlibSync(Uint8Array.from(raw)), png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, ...chunk('IHDR', head), ...chunk('IDAT', z.subarray(0, 9)), ...chunk('IDAT', z.subarray(9)), ...chunk('IEND', new Uint8Array(0))]), r = readPng(png)!;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) expect([...r.rgba.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)]).toEqual([...px(x, y), 255]); expect(readPng(strToU8('pas une image, vraiment pas une image'))).toBeNull();
 });

@@ -1,18 +1,17 @@
 /** Relief du sol : altitudes « Terrain Tiles » (Mapzen, hébergées par AWS), la source de ZeroNeurone. Demandées en ligne, seulement si on les veut. */
 import * as THREE from 'three';
+import DigWorker from './groundworker?worker&inline';
+import type { Dig, Dug } from './groundworker';
+import { BLOCK, PX, type Area } from './heights';
 import { OPEN, TABLE, WIDE, type Region } from './layout';
 
-const HOST = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', PX = 256, C = TABLE / 2;
+const C = TABLE / 2;
 /** Au-delà de ce zoom, les tuiles n'apportent plus de détail : les mesures sont espacées de 30 m environ */
 const DEEPEST = 13;
 export const RELIEF_CREDIT = 'Relief : Mapzen, SRTM, EU-DEM, USGS';
 /** Où le sol redevient plat sur la carte ouverte, en demi-tables : une montagne ne doit pas cacher la vue */
-const CALM = [2, 3.3], FAR = 3.4, BLOCK = 32;
+const CALM = [2, 3.3], FAR = 3.4;
 
-/** Altitudes d'une image « terrarium », en mètres. Le fond des mers est ramené à zéro */
-export function readHeights(rgba: Uint8ClampedArray | Uint8Array): Float32Array {
-  const h = new Float32Array(rgba.length / 4); for (let i = 0; i < h.length; i++) h[i] = Math.max(0, rgba[i * 4] * 256 + rgba[i * 4 + 1] + rgba[i * 4 + 2] / 256 - 32768); return h;
-}
 /** Taille réelle d'une demi-carte, en mètres */
 const metres = (r: Region) => r.half * 40075016 * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * r.cy))));
 /** Vu de loin, un relief à l'échelle serait invisible : on l'exagère d'autant plus que la zone est vaste. Fidèle sous 10 km */
@@ -34,13 +33,13 @@ float ground(vec2 p) {
 export class Terrain {
   readonly u = { hMap: { value: null as THREE.Texture | null }, sMap: { value: null as THREE.Texture | null }, hBox: { value: new THREE.Vector4() }, hSize: { value: new THREE.Vector2(1, 1) }, hScale: { value: new THREE.Vector4() }, toTable: { value: new THREE.Matrix4() } };
   onLoad: () => void = () => {}; onFail: () => void = () => {};
-  private patch: Patch | null = null; private tiles = new Map<string, Promise<Float32Array | null>>(); private run = 0; private timer = 0; private asked = ''; private failed = false; private rise = 0; private open = true;
+  private patch: Patch | null = null; private worker: Worker | null = null; private area: Area | null = null; private run = 0; private timer = 0; private asked = ''; private failed = false; private rise = 0; private open = true;
   /** Demandé et visible dans la vue en cours, avec des altitudes reçues */
   get on() { return this.u.hScale.value.x > 0; }
   busy = false;
   /** `low` : le sol passe sous le plan de la carte, pour laisser la place au temps. `light` : moins de détail, pour un téléphone */
   update(r: Region | null, open: boolean, low: boolean, light: boolean) {
-    this.open = open; if (!r) { this.u.hScale.value.set(0, 0, 0, 0); this.rise = 0; this.asked = ''; this.run++; clearTimeout(this.timer); this.busy = false; return; }
+    this.open = open; if (!r) { this.u.hScale.value.set(0, 0, 0, 0); this.rise = 0; this.asked = ''; clearTimeout(this.timer); if (this.busy) this.dig(null, false); this.busy = false; return; }
     this.want(r, open, light); const p = this.patch; if (!p) { this.u.hScale.value.x = 0; return; }
     const n = 2 ** p.z * PX, k = (r.half / C) * n; this.u.hBox.value.set(r.cx * n - p.x * PX, r.cy * n - p.y * PX, k, k); this.u.hSize.value.set(p.w, p.h);
     const x = exaggeration(r) * (low ? 0.6 : 1); this.u.hScale.value.set((C / metres(r)) * x, this.base(r, low), this.rise, +open);
@@ -64,32 +63,21 @@ export class Terrain {
   private want(r: Region, open: boolean, light: boolean) {
     const ex = open ? FAR : WIDE, ey = open ? FAR : 1, across = light ? 2.6 : 4.4, z = Math.max(0, Math.min(DEEPEST, Math.floor(Math.log2(across / (2 * ex * r.half))))), n = 2 ** z;
     const x0 = Math.floor((r.cx - ex * r.half) * n), x1 = Math.floor((r.cx + ex * r.half) * n), y0 = Math.max(0, Math.floor((r.cy - ey * r.half) * n)), y1 = Math.min(n - 1, Math.floor((r.cy + ey * r.half) * n)), key = `${z}/${x0}/${x1}/${y0}/${y1}`;
-    if (key === this.asked) return; this.asked = key; const run = ++this.run; clearTimeout(this.timer); this.busy = true;
+    if (key === this.asked) return; this.asked = key; clearTimeout(this.timer); this.run++; this.busy = true;
     // On attend la fin du geste avant de demander des tuiles
-    this.timer = window.setTimeout(() => this.build(z, x0, x1, y0, y1, run).catch(() => {}), this.patch ? 200 : 0);
+    this.timer = window.setTimeout(() => this.dig({ z, x0, x1, y0, y1 }, light), this.patch ? 150 : 0);
   }
-  private tile(z: number, x: number, y: number): Promise<Float32Array | null> {
-    const n = 2 ** z, key = `${z}/${((x % n) + n) % n}/${y}`, had = this.tiles.get(key); if (had) { this.tiles.delete(key); this.tiles.set(key, had); return had; }
-    const t = fetch(`${HOST}/${key}.png`).then((a) => { if (!a.ok) throw new Error(String(a.status)); return a.blob(); })
-      // Les couleurs sont des nombres : aucune correction ne doit les toucher
-      .then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then((b) => { const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!; c.width = c.height = PX; g.drawImage(b, 0, 0); b.close(); return readHeights(g.getImageData(0, 0, PX, PX).data); })
-      .catch(() => { this.tiles.delete(key); return null; });
-    this.tiles.set(key, t); if (this.tiles.size > 90) this.tiles.delete(this.tiles.keys().next().value!); return t;
+  private dig(area: Area | null, light: boolean) {
+    if (!this.worker) { if (!area) return; this.worker = new DigWorker(); this.worker.onmessage = (e: MessageEvent<Dug>) => this.lay(e.data); }
+    this.area = area; this.worker.postMessage({ run: ++this.run, area, light } satisfies Dig);
   }
-  private async build(z: number, x0: number, x1: number, y0: number, y1: number, run: number) {
-    const nx = x1 - x0 + 1, ny = y1 - y0 + 1, list = await Promise.all(Array.from({ length: nx * ny }, (_, i) => this.tile(z, x0 + (i % nx), y0 + Math.floor(i / nx)))); if (run !== this.run) return;
-    if (list.every((t) => !t)) { this.busy = false; this.asked = ''; if (!this.failed) { this.failed = true; this.onFail(); } return; } this.failed = false;
-    const w = nx * PX, h = ny * PX, m = new Float32Array(w * h); list.forEach((t, i) => { if (t) for (let j = 0; j < PX; j++) m.set(t.subarray(j * PX, (j + 1) * PX), (Math.floor(i / nx) * PX + j) * w + (i % nx) * PX); });
-    // Pentes pour l'ombrage, en mètres par mètre ; par bandes, pour garder une image fluide
-    const s = new Uint16Array(w * h * 2), half = THREE.DataUtils.toHalfFloat, n = 2 ** z * PX;
-    for (let j = 0; j < h; j++) {
-      if (j % 128 === 127) { await new Promise((ok) => setTimeout(ok)); if (run !== this.run) return; }
-      const cell = (40075016 / n) / Math.cosh(Math.PI * (1 - (2 * (y0 * PX + j + 0.5)) / n)), up = Math.max(0, j - 1) * w, down = Math.min(h - 1, j + 1) * w, row = j * w;
-      for (let i = 0; i < w; i++) { const k = (row + i) * 2; s[k] = half((m[row + Math.min(w - 1, i + 1)] - m[row + Math.max(0, i - 1)]) / (2 * cell)); s[k + 1] = half((m[down + i] - m[up + i]) / (2 * cell)); }
-    }
-    const gw = w / BLOCK, gh = h / BLOCK, mean = new Float32Array(gw * gh); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) mean[Math.floor(j / BLOCK) * gw + Math.floor(i / BLOCK)] += m[j * w + i] / (BLOCK * BLOCK);
-    const hMap = new THREE.DataTexture(m, w, h, THREE.RedFormat, THREE.FloatType), sMap = new THREE.DataTexture(s, w, h, THREE.RGFormat, THREE.HalfFloatType); sMap.minFilter = sMap.magFilter = THREE.LinearFilter; hMap.needsUpdate = sMap.needsUpdate = true;
-    this.u.hMap.value?.dispose(); this.u.sMap.value?.dispose(); this.u.hMap.value = hMap; this.u.sMap.value = sMap; this.patch = { z, x: x0, y: y0, w, h, m, mean, gw, gh }; this.busy = false; this.onLoad();
+  /** Pose le sol reçu : grossier d'abord, puis complet */
+  private lay(d: Dug) {
+    if (d.run !== this.run || !this.area) return; if (d.done) this.busy = false;
+    if (d.lost) { this.asked = ''; if (!this.failed) { this.failed = true; this.onFail(); } return; } this.failed = false;
+    const { z, x0, x1, y0, y1 } = this.area, w = (x1 - x0 + 1) * PX, h = (y1 - y0 + 1) * PX, m = d.m!, hMap = new THREE.DataTexture(m as Float32Array<ArrayBuffer>, w, h, THREE.RedFormat, THREE.FloatType), sMap = new THREE.DataTexture(d.slopes as Uint16Array<ArrayBuffer>, w, h, THREE.RGFormat, THREE.HalfFloatType);
+    sMap.minFilter = sMap.magFilter = THREE.LinearFilter; hMap.needsUpdate = sMap.needsUpdate = true; this.u.hMap.value?.dispose(); this.u.sMap.value?.dispose(); this.u.hMap.value = hMap; this.u.sMap.value = sMap;
+    this.patch = { z, x: x0, y: y0, w, h, m, mean: d.mean!, gw: w / BLOCK, gh: h / BLOCK }; this.onLoad();
   }
 }
 
