@@ -8,7 +8,7 @@
 
 Visionneuse 3D et VR des archives [ZeroNeurone](https://github.com/MeltingBot/zeroneurone), dans le navigateur et en lecture seule.
 
-![Version 0.5.4](https://img.shields.io/badge/version-0.5.4-e8743b)
+![Version 0.5.5](https://img.shields.io/badge/version-0.5.5-e8743b)
 ![Lecture seule](https://img.shields.io/badge/archive-lecture_seule-2b3a8f)
 ![WebXR](https://img.shields.io/badge/VR-WebXR-29a3dc)
 ![three.js](https://img.shields.io/badge/rendu-three.js-1a1816)
@@ -21,6 +21,8 @@ Visionneuse 3D et VR des archives [ZeroNeurone](https://github.com/MeltingBot/ze
 </div>
 
 Exporte un dossier de ZeroNeurone en ZIP et dépose-le dans la page : le graphe prend du volume, et les mêmes éléments passent sur la carte ou le long du temps. L'archive reste sur ton appareil et n'est jamais modifiée.
+
+Pas d'archive sous la main ? « Voir un exemple », sur la page d'accueil, ouvre un dossier fictif.
 
 ## Les vues
 
@@ -102,7 +104,7 @@ Pour déployer à chaque envoi sur GitHub, relier le dépôt au Worker dans le t
 
 ## État du projet
 
-Version 0.5.4, encore jeune. Les tests passent dans un navigateur et un casque simulés. Les retours d'essais sur de vrais téléphones, Cardboard et manettes sont bienvenus dans les [tickets](https://github.com/MeltingBot/3dzeroneurone/issues).
+Version 0.5.5, encore jeune. Les tests passent dans un navigateur et un casque simulés. Les retours d'essais sur de vrais téléphones, Cardboard et manettes sont bienvenus dans les [tickets](https://github.com/MeltingBot/3dzeroneurone/issues).
 
 ## Licence et crédits
 

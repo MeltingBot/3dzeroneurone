@@ -184,8 +184,8 @@ export class Basemap {
         for (const [old, tex] of this.cache) { if (this.cache.size <= most) break; if (tex && !still.has(old)) { tex.dispose(); (tex.image as ImageBitmap).close?.(); this.cache.delete(old); } }
         if (run === this.run) redraw();
       };
-      // Le milieu de la carte d'abord
-      if (!src.url) want.sort((p, q) => Math.hypot((p[0] + 0.5) / 2 ** p[2] - r.cx, (p[1] + 0.5) / 2 ** p[2] - r.cy) - Math.hypot((q[0] + 0.5) / 2 ** q[2] - r.cx, (q[1] + 0.5) / 2 ** q[2] - r.cy));
+      // Le lointain d'abord : quelques tuiles couvrent toute la vue. Puis le détail, en partant du milieu
+      const far = (t: number[]) => Math.hypot((t[0] + 0.5) / 2 ** t[2] - r.cx, (t[1] + 0.5) / 2 ** t[2] - r.cy); if (!src.url) want.sort((p, q) => p[2] - q[2] || far(p) - far(q));
       for (const [x, y, z] of want) {
         const k = key(z, x, y, mute(z)); if (this.cache.has(k)) continue;
         this.cache.set(k, null);

@@ -9,6 +9,8 @@ Visionneuse 3D en lecture seule pour les archives ZIP de ZeroNeurone (format 1.2
 - **Son propre serveur** : héberger le contenu de `dist/web/` en HTTPS. Sans HTTPS, Android bloque la VR et le gyroscope. Pour Cloudflare, voir le [README](../README.md#déployer-sur-cloudflare).
 - **Téléphone sans serveur, pour un essai** : sur le PC, `python -m http.server 8080` dans `dist/web/`. Brancher le téléphone en USB avec le débogage activé, puis régler dans `chrome://inspect` la redirection du port 8080. Ouvrir `http://localhost:8080` sur le téléphone.
 
+« Voir un exemple », sur la page d'accueil, ouvre un dossier inventé : le vol d'un tableau, de Lyon à Gênes par les Alpes. Personnes, sociétés et faits sont fictifs. Il est inclus dans la page et s'ouvre sans réseau.
+
 Sur Android, le menu de Chrome puis « Ajouter à l'écran d'accueil » installe ZN3D avec son icône et l'ouvre en plein écran. Le réseau reste nécessaire au lancement.
 
 ## Commandes sur PC

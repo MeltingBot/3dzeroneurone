@@ -9,6 +9,7 @@ import { clipUnit } from '../src/basemap';
 import { formatDate, parseDate, buildModel, findMeetings } from '../src/model';
 import { computeLayout, regionOf, allGeo } from '../src/layout';
 import { arrange, circle, communities, graphOf, ranks } from '../src/arrange';
+import { exampleJson } from '../src/exemple';
 import { exaggeration } from '../src/terrain';
 import { assemble, cover, half, readHeights, readPng } from '../src/heights';
 import * as THREE from 'three';
@@ -265,4 +266,9 @@ it('relief : image PNG lue sans le navigateur, avec ses cinq filtres', () => {
   const chunk = (t: string, d: Uint8Array) => { const o = new Uint8Array(d.length + 12); new DataView(o.buffer).setUint32(0, d.length); o.set(strToU8(t), 4); o.set(d, 8); return o; }, head = new Uint8Array(13); new DataView(head.buffer).setUint32(0, w); new DataView(head.buffer).setUint32(4, h); head[8] = 8; head[9] = 2;
   const z = zlibSync(Uint8Array.from(raw)), png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, ...chunk('IHDR', head), ...chunk('IDAT', z.subarray(0, 9)), ...chunk('IDAT', z.subarray(9)), ...chunk('IEND', new Uint8Array(0))]), r = readPng(png)!;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) expect([...r.rgba.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)]).toEqual([...px(x, y), 255]); expect(readPng(strToU8('pas une image, vraiment pas une image'))).toBeNull();
+});
+it('exemple : rien ne manque, et chaque vue a de quoi montrer', () => {
+  const j = exampleJson(), ids = new Set(j.elements.map((e) => e.id)), m = buildModel({ json: j, has: () => true } as never); expect(ids.size).toBe(j.elements.length); expect(m.lostLinks).toBe(0);
+  for (const t of j.tabs) for (const id of t.memberElementIds) expect(ids.has(id), id).toBe(true); expect(m.nodes.filter((n) => n.image)).toHaveLength(6); expect(m.nodes.filter((n) => n.zone)).toHaveLength(2); expect(m.nodes.every((n) => n.degree > 0)).toBe(true);
+  expect(m.occs.filter((o) => o.moves).length).toBeGreaterThan(20); expect(m.links.filter((l) => l.start !== null).length).toBeGreaterThan(15); expect(findMeetings(m).length).toBeGreaterThan(3); expect(m.occs.every((o) => o.end > o.start)).toBe(true);
 });

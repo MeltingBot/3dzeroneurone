@@ -13,6 +13,7 @@ import { SimpleStereo, VrUi } from './vr';
 import { Link, Scanner, drawQr } from './link';
 import { CREDIT } from './buildings';
 import { RELIEF_CREDIT } from './terrain';
+import { exampleZip } from './exemple';
 import { ACTIVE, FULL, binOf, slice, stepsOf, timeAt, type Kind, type When } from './when';
 import { icon, type Icon } from './icons';
 import { PadEdges, glide, packPad, readPad, unpackPad, type Pad } from './pad';
@@ -34,7 +35,7 @@ function dress<T extends HTMLElement>(b: T, name: Icon | '2D', label: string, ti
 const DRESS: [string, Icon | '2D', string, string?][] = [
   ['find', 'search', 'Rechercher et filtrer'], ['more', 'settings-2', 'Réglages'], ['flat', '2D', 'Vue 2D', 'Vue 2D (D)'], ['hands', 'hand', 'Mains', 'Mains devant la webcam'], ['vr', 'rectangle-goggles', 'VR'], ['link', 'monitor-smartphone', 'Lier', 'Lier un téléphone et un PC'], ['open', 'folder-open', 'Ouvrir', 'Ouvrir une archive'],
   ['tprev', 'chevron-left', 'Date précédente', 'Date précédente (,)'], ['tnext', 'chevron-right', 'Date suivante', 'Date suivante (.)'], ['tundated', 'calendar-off', 'Sans date', "Montrer aussi ce qui n'a pas de date"], ['help', 'circle-question-mark', 'Guide', 'Afficher ou masquer le guide'],
-  ['pick', 'folder-open', 'Ouvrir une archive'], ['link0', 'monitor-smartphone', 'Lier un téléphone et un PC'], ['vrxr', 'rectangle-goggles', 'Entrer en VR'], ['vrsimple', 'smartphone', 'Vue double simple'], ['vrcancel', 'x', 'Fermer'], ['linkcancel', 'x', 'Fermer'],
+  ['pick', 'folder-open', 'Ouvrir une archive'], ['sample', 'play', 'Voir un exemple'], ['link0', 'monitor-smartphone', 'Lier un téléphone et un PC'], ['vrxr', 'rectangle-goggles', 'Entrer en VR'], ['vrsimple', 'smartphone', 'Vue double simple'], ['vrcancel', 'x', 'Fermer'], ['linkcancel', 'x', 'Fermer'],
   ['aspc', 'monitor', 'Je suis sur le PC'], ['asphone', 'smartphone', 'Je suis sur le téléphone'], ['linkcut', 'unlink', 'Couper la liaison'], ['swap', 'monitor', 'Utiliser cet appareil comme écran'], ['copycode', 'copy', 'Copier'],
 ];
 for (const [id, name, label, tip] of DRESS) dress($(id), name, label, tip);
@@ -165,6 +166,7 @@ function readRow(h: Hit) {
 }
 const file = $<HTMLInputElement>('file');
 $('pick').onclick = $('open').onclick = () => file.click();
+$('sample').onclick = () => open(exampleZip());
 file.onchange = () => { const f = file.files?.[0]; file.value = ''; if (f) open(f); };
 $('pass').onsubmit = (e) => { e.preventDefault(); const pw = $<HTMLInputElement>('pw'); if (pending && pw.value) open(pending, pw.value); pw.value = ''; };
 addEventListener('dragover', (e) => e.preventDefault());

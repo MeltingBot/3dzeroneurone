@@ -1,0 +1,11 @@
+// Dossier d'exemple : ouvert en un clic, chaque vue a quelque chose à montrer. EN_LIGNE=1 : avec le plan et le relief
+import { chromium } from 'playwright-core'; import { mkdirSync } from 'node:fs';
+const [, , url, out] = process.argv, { DARK, TEL, EN_LIGNE } = process.env; mkdirSync(out, { recursive: true }); const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] }); let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'ok' : 'RATÉ', n, x); };
+const c = await b.newContext({ viewport: TEL ? { width: 390, height: 780 } : { width: 1280, height: 720 }, hasTouch: !!TEL, isMobile: !!TEL, colorScheme: DARK ? 'dark' : 'light' }), p = await c.newPage(); p.on('pageerror', (e) => { bad++; console.log('PAGEERR', e.stack.slice(0, 300)); }); const shot = (n) => p.screenshot({ path: `${out}/${TEL ? 't' : 'p'}${DARK ? 'n' : 'c'}-${n}.jpg`, type: 'jpeg' });
+await p.goto(url); await p.waitForFunction(() => window.zn3d); await p.waitForTimeout(300); await shot('0-accueil'); const t = Date.now(); await p[TEL ? 'tap' : 'click']('#sample'); await p.waitForFunction(() => zn3d.model?.nodes.length > 15, null, { timeout: 15000 }); console.log('ouvert en', Date.now() - t, 'ms'); await p.waitForTimeout(3500);
+ok('accueil refermé', !(await p.isVisible('#start'))); ok('nom', /Exemple fictif/.test(await p.textContent('#name'))); await shot('1-graphe');
+await p.keyboard.press('2'); await p.waitForTimeout(1500); if (EN_LIGNE) { await p.selectOption('#options select', 'ofm'); await p.click('button[aria-label="Relief"]'); await p.waitForTimeout(12000); } await shot('2-carte');
+for (const [k, n] of [['3', '3-timeline'], ['4', '4-carte-temps'], ['5', '5-matrice']]) { await p.keyboard.press(k); await p.waitForTimeout(EN_LIGNE && k === '4' ? 6000 : 1800); await shot(n); }
+ok('matrice remplie', (await p.locator('#list tbody tr').count()) === (await p.evaluate(() => zn3d.model.nodes.length)));
+if (!TEL) { await p.keyboard.press('1'); await p.waitForTimeout(800); await p.click('button[aria-label="Proximités"]').catch(() => {}); await p.waitForTimeout(400); await shot('6-proximites'); }
+await b.close(); process.exit(bad ? 1 : 0);
