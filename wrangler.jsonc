@@ -9,7 +9,7 @@
   "env": {
     // Site officiel. La zone zeroneurone.com doit être sur le compte Cloudflare qui déploie
     "production": {
-      "name": "zn3d",
+      "name": "old-wind-ce11",
       "routes": [{ "pattern": "3d.zeroneurone.com", "custom_domain": true }]
     }
   }
